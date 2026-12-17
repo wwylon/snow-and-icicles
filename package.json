@@ -1,0 +1,92 @@
+{
+  "name": "snow-and-icicles",
+  "version": "0.5.0",
+  "description": "Realistic snow for any web page: flakes pile up on buttons and cards, icicles grow, gusts blow it around, drops run down the glass. Zero dependencies.",
+  "keywords": [
+    "snow",
+    "snowfall",
+    "icicles",
+    "winter",
+    "christmas",
+    "holiday",
+    "canvas",
+    "animation",
+    "effect",
+    "weather",
+    "particles",
+    "webaudio"
+  ],
+  "homepage": "https://snow-and-icicles.com",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/wwylon/snow-and-icicles.git"
+  },
+  "bugs": {
+    "url": "https://github.com/wwylon/snow-and-icicles/issues"
+  },
+  "license": "MIT",
+  "author": "Wojtek Wylon",
+  "main": "dist/snow.umd.js",
+  "module": "dist/snow.mjs",
+  "types": "dist/snow.d.ts",
+  "browser": "dist/snow.umd.js",
+  "unpkg": "dist/snow.min.js",
+  "jsdelivr": "dist/snow.min.js",
+  "exports": {
+    ".": {
+      "types": "./dist/snow.d.ts",
+      "import": "./dist/snow.mjs",
+      "require": "./dist/snow.umd.js",
+      "default": "./dist/snow.mjs"
+    },
+    "./min": "./dist/snow.min.js",
+    "./umd": "./dist/snow.umd.js",
+    "./package.json": "./package.json",
+    "./react": {
+      "types": "./dist/react.d.ts",
+      "import": "./dist/react.mjs"
+    },
+    "./vue": {
+      "types": "./dist/vue.d.ts",
+      "import": "./dist/vue.mjs"
+    },
+    "./svelte": {
+      "types": "./dist/svelte.d.ts",
+      "import": "./dist/svelte.mjs"
+    },
+    "./lite": "./dist/snow.lite.min.js"
+  },
+  "files": [
+    "dist",
+    "src",
+    "README.md",
+    "LICENSE",
+    "NOTICE.md"
+  ],
+  "sideEffects": false,
+  "scripts": {
+    "build": "node build.mjs",
+    "test": "node build.mjs && node scripts/smoke.mjs",
+    "prepublishOnly": "npm test"
+  },
+  "devDependencies": {
+    "esbuild": "0.28.2",
+    "puppeteer-core": "^23.11.1"
+  },
+  "peerDependencies": {
+    "react": ">=16.8",
+    "svelte": ">=3",
+    "vue": ">=3"
+  },
+  "peerDependenciesMeta": {
+    "react": {
+      "optional": true
+    },
+    "vue": {
+      "optional": true
+    },
+    "svelte": {
+      "optional": true
+    }
+  }
+}

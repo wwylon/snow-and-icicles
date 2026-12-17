@@ -1,0 +1,32 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Snow and Icicles stress test</title>
+<style>
+  body { margin: 0; font: 13px system-ui, sans-serif; color: #e6edf7; background: #13233a; }
+  header { position: sticky; top: 0; z-index: 5; background: #0d1b2e; padding: 8px 14px; }
+  .grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(90px, 1fr)); gap: 14px; padding: 20px; }
+  .grid > * { height: 34px; border: 0; border-radius: 6px; background: #3b6fb6; color: #fff; font: inherit; }
+  .grid > .card { height: 60px; background: #f2f5fa; color: #1b2a3f; padding: 6px; box-sizing: border-box; }
+</style>
+</head>
+<body>
+<header>Stress test: <span id="n"></span> snow-collecting elements · <span id="fps"></span></header>
+<div class="grid" id="grid"></div>
+<script>
+  var grid = document.getElementById('grid'), N = +(new URLSearchParams(location.search).get('n') || 1200);
+  for (var i = 0; i < N; i++) {
+    var el = document.createElement(i % 3 ? 'button' : 'div');
+    if (!(i % 3)) el.className = 'card';
+    el.textContent = (i % 3 ? 'Button ' : 'Card ') + i;
+    grid.appendChild(el);
+  }
+  document.getElementById('n').textContent = N;
+  var frames = 0, t0 = performance.now();
+  (function tick(t) { frames++; if (t - t0 > 1000) { document.getElementById('fps').textContent = frames + ' fps'; frames = 0; t0 = t; } requestAnimationFrame(tick); })(t0);
+</script>
+<script src="../dist/snow.umd.js" data-snow data-snow-density="1.5"></script>
+</body>
+</html>
