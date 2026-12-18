@@ -2,6 +2,12 @@
 
 ## [Unreleased]
 
+## [0.6.0] - 2026-12-18
+
+- Snowball fights between screens: `onBallExit` reports a thrown snowball leaving at the left or right edge (height and speed as fractions of the screen), `Snow.receiveBall(ball)` throws one in at an edge, `onBallHit` reports what a snowball hit. Nothing networked in the library; the fight page at snow-and-icicles.com/fight/ connects screens through a small relay (`server/`, not part of the package)
+- Spider webs: before the sticky spiral the spider swings back and forth across the lower radii a few times, so the part below the hub gets extra part-loops, as in real orb webs
+- A 10 s demo video (`docs/assets/demo.webm`) next to the GIF
+
 ## [0.5.1] - 2026-12-18
 
 - Spiders are smaller and more real: eight jointed legs in the alternating gait, they crawl over the page in short dashes and run from the pointer. Some spin an orb web the way orb weavers do (a bridge thread on the wind, the Y, frame, radii, a temporary spiral out from the hub, then the sticky spiral from the outside in), across a gap between two elements or in a top corner of the window, and wait in the hub head down. Webs and hanging threads move in the wind; a fast swipe tears a web; webs tear when their elements move apart. When the weather changes they walk off and the webs fade (before, hanging spiders stayed on the page)

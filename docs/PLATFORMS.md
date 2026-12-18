@@ -3,7 +3,7 @@
 Every site builder below lets you paste a small piece of code that runs on every page. Paste this one:
 
 ```html
-<script src="https://cdn.jsdelivr.net/gh/wwylon/snow-and-icicles@0.5/dist/snow.min.js"
+<script src="https://cdn.jsdelivr.net/gh/wwylon/snow-and-icicles@0.6/dist/snow.min.js"
         data-snow data-snow-preset="gentle" data-snow-toggle="true"
         data-snow-from="12-01" data-snow-to="01-06"></script>
 ```

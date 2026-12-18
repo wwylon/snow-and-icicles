@@ -51,6 +51,8 @@ const DEFAULTS = {
   windowHits: 0,          // snowballs thrown at the window from outside, per minute on average (0 = only on demand)
   dblclickThrow: true,    // double-click/tap empty space to throw a snowball at the window there
   snowballs: true,        // snow dug while holding the pointer down forms a snowball; release to throw it
+  onBallExit: null,       // function(ball): a thrown snowball left the screen at the left or right edge, see Snow.receiveBall
+  onBallHit: null,        // function({ x, y, el, ball }): a snowball hit an element (el) or the top of a pile
   soundUrl: null,         // folder with crunch.mp3 and ice.mp3 (default: next to the script, else jsDelivr); false = synthesized only
   toggle: false,          // show a small ❄ button so visitors can switch the snow off (remembered): true | 'bottom-left' | 'top-right' | 'top-left'
   mobile: true,           // false: no snow on phones and tablets
@@ -1333,6 +1335,15 @@ class SnowEngine {
     });
   }
 
+  // a snowball coming in from another screen at an edge: y, vx, vy as fractions of the screen
+  receiveBall(m) {
+    if (this.balls.length > 50 || !m) return;
+    const amt = clamp(+m.amt || 6, 1.5, 60), r = this._ballR(amt), left = m.edge === 'left';
+    const vx = Math.abs(clamp(+m.vx || 0.01, -0.05, 0.05)) * this.w;
+    this.balls.push({ x: left ? -r : this.w + r, y: clamp(+m.y || 0.4, 0, 1) * this.h, r, amt,
+      vx: clamp(left ? vx : -vx, -40, 40), vy: clamp((+m.vy || 0) * this.h, -40, 40), rot: 0, age: 6, id: m.id, hops: (m.hops || 0) + 1, from: m.from });
+  }
+
   _updateBalls(dt, piles) {
     for (let k = this.balls.length - 1; k >= 0; k--) {
       const b = this.balls[k];
@@ -1361,7 +1372,14 @@ class SnowEngine {
       }
       b.age += dt;
       let hit = null;
-      if (b.x < -60 || b.x > this.w + 60 || b.y > this.h + 60) { this.balls.splice(k, 1); continue; }
+      if (b.x < -60 || b.x > this.w + 60 || b.y > this.h + 60) {
+        this.balls.splice(k, 1);
+        // passed on to whoever listens (a snowball fight between screens): heights and speeds as fractions
+        if (this.o.onBallExit && !b.lump && b.y < this.h && (b.x < 0 ? b.vx < 0 : b.vx > 0)) {
+          try { this.o.onBallExit({ edge: b.x < 0 ? 'left' : 'right', y: b.y / this.h, vx: b.vx / this.w, vy: b.vy / this.h, amt: b.amt, id: b.id, hops: b.hops || 0, from: b.from }); } catch (e) {}
+        }
+        continue;
+      }
       for (const pl of piles) {
         const r = pl.rect;
         if (b.x < r.left - b.r * 0.5 || b.x > r.right + b.r * 0.5) continue;
@@ -1381,6 +1399,7 @@ class SnowEngine {
       }
       if (!hit || b.age < 6) continue;
       this.balls.splice(k, 1);
+      if (this.o.onBallHit) try { this.o.onBallHit({ x: b.x, y: b.y, el: hit.pl ? hit.pl.el : hit.el, top: hit.top, ball: b }); } catch (e) {}
       if (!hit.pl) { this._splat(b, b.y, false, hit.el); continue; }
       hit.pl.urgent = true;
       if (hit.top) this._deposit(hit.pl, b.x, Math.min(hit.pl.maxH * 0.5, b.amt * (b.lump ? 0.5 : 0.35)));
@@ -2841,10 +2860,22 @@ class SnowEngine {
     const L = Array.from(w.L).sort((a, b) => a - b), Lmid = L[L.length >> 1] || 60;
     w.turnsCap = Math.max(5, Math.min(18, Math.round(Lmid * 0.7 / rand(5, 9))));
     w.turnsAux = Math.random() < 0.5 ? 3 : 4; w.c0 = rand(0.88, 0.96);
-    const N = w.turnsCap * w.th.length + 2;
+    // below the hub the frame is farther away, so real orbs get extra part-loops there: the spider swings
+    // back and forth across the lower radii a few times before it goes round (switchbacks)
+    const nr = w.th.length, step = 0.7 / w.turnsCap;
+    const under = w.th.map((a, i) => i).filter(i => Math.sin(w.th[i]) > 0.35).sort((a, b) => b - a);
+    w.pre = [];
+    if (under.length >= 3) for (let j = 0, m = 2 + (Math.random() * 3 | 0); j < m; j++) {
+      const cut = Math.min(j >> 1, (under.length - 3) >> 1), row = under.slice(cut, under.length - cut);
+      if (j & 1) row.reverse();
+      for (const i of row) w.pre.push([i, w.c0 - (j + 0.5) * step]);
+    }
+    w.capN = w.pre.length + w.turnsCap * nr;
+    const N = w.capN + 2;
     w.cj = new Float32Array(N); w.cs = new Uint8Array(N);
     let drift = 0;
     for (let k = 0; k < N; k++) { drift = drift * 0.7 + rand(-0.35, 0.35); w.cj[k] = drift; w.cs[k] = Math.random() < 0.04 ? 1 : 0; }
+    if (w.pre.length) w.cs[w.pre.length] = 1;                                   // a jump from the last swing to the spiral
     webs.push(w);
     return w;
   }
@@ -2910,7 +2941,7 @@ class SnowEngine {
       const q = u * w.order.length, i = w.order[Math.min(w.order.length - 1, q | 0)], f = q % 1;
       return this._webAt(w, i, f < 0.5 ? f * 2 : 2 - f * 2);
     }
-    const sp = st === 4 ? this._auxK(w, Math.floor(u * w.turnsAux * w.th.length)) : this._capK(w, Math.floor(u * w.turnsCap * w.th.length));
+    const sp = st === 4 ? this._auxK(w, Math.floor(u * w.turnsAux * w.th.length)) : this._capK(w, Math.floor(u * w.capN));
     return this._webRing(w, sp[0], sp[1]);
   }
   // a point of a spiral: round near the hub, following the frame's shape further out (as in real orbs)
@@ -2921,7 +2952,12 @@ class SnowEngine {
   }
   // the spirals cross the radii one after another: crossing k is [radius index, fraction]
   _auxK(w, k) { const n = w.th.length; return [k % n, 0.1 + 0.5 * k / (w.turnsAux * n)]; }
-  _capK(w, k) { const n = w.th.length; return [(n - 1) - k % n, Math.max(0.2, w.c0 - 0.7 * k / (w.turnsCap * n) + w.cj[k] * 0.7 / w.turnsCap)]; }
+  _capK(w, k) {
+    const n = w.th.length, P = w.pre ? w.pre.length : 0, jit = w.cj[k] * 0.35 / w.turnsCap;
+    if (k < P) return [w.pre[k][0], Math.max(0.2, w.pre[k][1] + jit)];
+    k -= P;
+    return [(n - 1) - k % n, Math.max(0.2, w.c0 - 0.7 * k / (w.turnsCap * n) + jit * 2)];
+  }
 
   _drawWebs(g) {
     const webs = this.webs;
@@ -2997,7 +3033,7 @@ class SnowEngine {
         // the hub: a small tight mesh
         for (const r of [0.04, 0.07, 0.1]) for (let i = 0; i < n; i++) line(thin, this._webRing(w, i, r), this._webRing(w, (i + 1) % n, r));
         // the temporary spiral, out from the hub; the sticky spiral takes it down as it comes in
-        const capNow = st === 5 ? this._capK(w, Math.floor(u * w.turnsCap * n))[1] : 2;
+        const capNow = st === 5 ? this._capK(w, Math.max(w.pre ? w.pre.length : 0, Math.floor(u * w.capN)))[1] : 2;
         const ka = (st === 4 ? u : 1) * w.turnsAux * n;
         for (let k = 1; k < ka; k++) {
           const p0 = this._auxK(w, k - 1), p1 = this._auxK(w, k);
@@ -3005,7 +3041,7 @@ class SnowEngine {
         }
       }
       if (st === 5) {
-        const kc = u * w.turnsCap * n;
+        const kc = u * w.capN;
         let prev = null;
         for (let k = 0; k <= kc; k++) {
           const c = this._capK(w, k), pt = this._webRing(w, c[0], c[1]);
@@ -3978,6 +4014,8 @@ const Snow = {
   /* throw a snowball at the window, hitting at (x, y) in viewport pixels (default: somewhere random) */
   hitWindow(x, y) { if (instance) instance.hitWindow(x == null ? rand(0.2, 0.8) * instance.w : x, y == null ? rand(0.2, 0.7) * instance.h : y); return Snow; },
   gust(strength, direction) { if (instance) instance.triggerGust(strength, direction); return Snow; },
+  /* a snowball arriving from another screen (see the onBallExit option): { edge: 'left'|'right', y, vx, vy, amt } */
+  receiveBall(m) { if (instance) instance.receiveBall(m); return Snow; },
   get running() { return !!(instance && instance.running); },
   get engine() { return instance; }
 };

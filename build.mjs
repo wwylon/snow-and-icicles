@@ -123,6 +123,8 @@ if (esbuild) {
   writeFileSync(at('./site/index.html'), page);
   writeFileSync(at('./site/stress.html'), readFileSync(at('./examples/stress.html'), 'utf8').replace('src="../dist/snow.umd.js"', 'src="snow.min.js"'));
   if (existsSync(at('./demo/img/'))) cpSync(at('./demo/img/'), at('./site/img/'), { recursive: true });
+  // the snowball fight page (/fight/): stands alone, talks to the relay in server/
+  if (existsSync(at('./demo/fight/'))) cpSync(at('./demo/fight/'), at('./site/fight/'), { recursive: true });
   if (existsSync(at('./snow-and-icicles-extension.zip'))) copyFileSync(at('./snow-and-icicles-extension.zip'), at('./site/snow-and-icicles-extension.zip'));
   rmSync(at('./site/CNAME'), { force: true });
   // the other pages: demo/pages/<slug>.html is the page body after a JSON comment with its title and

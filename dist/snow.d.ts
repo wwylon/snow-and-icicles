@@ -93,6 +93,10 @@ export interface SnowOptions {
   hoverDig?: boolean;
   /** Pack snow dug while holding the pointer into a throwable snowball. Default true. */
   snowballs?: boolean;
+  /** A thrown snowball left the screen at a side edge (for snowball fights between screens). */
+  onBallExit?: ((ball: SnowBallMessage) => void) | null;
+  /** A snowball hit an element or the top of a pile. */
+  onBallHit?: ((hit: { x: number; y: number; el: Element | null; top: boolean; ball: unknown }) => void) | null;
   /** Double-click empty space to throw a snowball at the window. Default true. */
   dblclickThrow?: boolean;
   /** Shaking the phone (or quickly shaking the browser window) shakes the snow off everything. Default true. */
@@ -176,6 +180,8 @@ export interface SnowAPI {
   gust(strength?: number, direction?: -1 | 1): SnowAPI;
   /** Throw a snowball at the window, hitting at (x, y) in viewport px (random if omitted). */
   hitWindow(x?: number, y?: number): SnowAPI;
+  /** A snowball arriving from another screen at an edge. */
+  receiveBall(ball: SnowBallMessage): SnowAPI;
   /** A lightning flash, then thunder. dist 0 = overhead … 1 = far away. */
   lightning(dist?: number): SnowAPI;
   /** A burst of confetti from a point on the screen. */
@@ -196,3 +202,15 @@ export interface SnowAPI {
 declare const Snow: SnowAPI;
 export { Snow };
 export default Snow;
+
+/** A snowball crossing between screens: heights and speeds are fractions of the screen. */
+export interface SnowBallMessage {
+  edge: 'left' | 'right';
+  y: number;
+  vx: number;
+  vy: number;
+  amt?: number;
+  id?: string;
+  hops?: number;
+  from?: string;
+}

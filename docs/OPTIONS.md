@@ -35,7 +35,7 @@ The short version is in the [README](../README.md); try the options live on [sno
 ### Script tag (autostart)
 
 ```html
-<script src="https://cdn.jsdelivr.net/gh/wwylon/snow-and-icicles@0.5/dist/snow.min.js" data-snow></script>
+<script src="https://cdn.jsdelivr.net/gh/wwylon/snow-and-icicles@0.6/dist/snow.min.js" data-snow></script>
 <!-- with options -->
 <script src="snow.min.js" data-snow data-snow-preset="gentle" data-snow-warmup="30"></script>
 <!-- or JSON -->
@@ -57,6 +57,7 @@ Snow.destroy();     // remove the canvas and listeners
 Snow.sound(true);   // turn soft sounds on (or off) without restarting
 Snow.volume(0.3);
 Snow.hitWindow(400, 300); // a snowball smacks into the window there
+Snow.receiveBall({ edge: 'left', y: 0.4, vx: 0.01, vy: 0 }); // a snowball flies in from another screen
 Snow.shake(1.5);          // shake all the snow off (0.5 gentle … 2 hard)
 Snow.set({ preset: 'storm' }); // rain, wind, lightning and thunder
 Snow.lightning(0.2);      // a flash now; thunder follows (0 = overhead … 1 = far)
@@ -113,6 +114,8 @@ Snow.lightning(0.2);      // a flash now; thunder follows (0 = overhead … 1 = 
 | `windowHits` | `0` | Random snowballs at the window per minute (0 = only on demand) |
 | `dblclickThrow` | `true` | Double-click empty space to throw one at the window |
 | `snowballs` | `true` | Pack snow dug while holding the pointer down into a throwable snowball |
+| `onBallExit` | `null` | `function(ball)`: a thrown snowball left the screen at the left or right edge: `{ edge, y, vx, vy, amt, id, hops, from }`, heights and speeds as fractions of the screen. Pass it to another screen's `Snow.receiveBall(ball)` |
+| `onBallHit` | `null` | `function({ x, y, el, top, ball })`: a snowball hit an element (or the top of a pile) |
 | `imageShapes` | `true` | Snow follows the visible top edge of logos and other images with see-through parts (images from the same site) |
 | `credit` | `false` | A small "snow by wwylon.com" link next to the ❄ switch (needs `toggle`) |
 | `tilt` | `true` | Tilting the phone makes the snow slide downhill and spill off the low edge; icicles, falling snow and drops follow gravity |

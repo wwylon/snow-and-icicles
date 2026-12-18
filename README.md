@@ -21,13 +21,13 @@ One script tag · about 41 KB gzipped · no dependencies · free (MIT)</p>
 ## Add it
 
 ```html
-<script src="https://cdn.jsdelivr.net/gh/wwylon/snow-and-icicles@0.5/dist/snow.min.js" data-snow></script>
+<script src="https://cdn.jsdelivr.net/gh/wwylon/snow-and-icicles@0.6/dist/snow.min.js" data-snow></script>
 ```
 
 That's all. Change it with attributes:
 
 ```html
-<script src="https://cdn.jsdelivr.net/gh/wwylon/snow-and-icicles@0.5/dist/snow.min.js"
+<script src="https://cdn.jsdelivr.net/gh/wwylon/snow-and-icicles@0.6/dist/snow.min.js"
         data-snow data-snow-preset="gentle" data-snow-toggle="true"
         data-snow-from="12-01" data-snow-to="01-06"></script>
 ```
