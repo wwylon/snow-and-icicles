@@ -84,7 +84,7 @@ Snow.lightning(0.2);      // a flash now; thunder follows (0 = overhead … 1 = 
 | `gustStrength` | `1` | Gust strength multiplier |
 | `gustFrequency` | `1` | Gust frequency multiplier |
 | `pile` | `true` | Let snow accumulate on elements |
-| `pileSelector` | `button, .btn, table, img, input, textarea, select, .card, [data-snow-pile]` | Elements that collect snow |
+| `pileSelector` | `button, .btn, table, img, input, textarea, select, .card, h1, h2, [data-snow-pile]` | Elements that collect snow |
 | `maxPileHeight` | `22` | Max pile height in px |
 | `overhang` | `true` | Snow curls over the side edges of elements |
 | `icicles` | `true` | Icicles hang from the bottom edge of snowy elements (and can be broken with the pointer) |
@@ -133,7 +133,7 @@ Snow.lightning(0.2);      // a flash now; thunder follows (0 = overhead … 1 = 
 | File | For |
 |---|---|
 | `dist/snow.min.js` | Script tag (UMD, minified) |
-| `dist/snow.lite.min.js` | The same without rain and sound, about 24 KB gzipped (`snow-and-icicles/lite`) |
+| `dist/snow.lite.min.js` | The same without rain and sound, about 37 KB gzipped (`snow-and-icicles/lite`) |
 | `dist/react.mjs`, `vue.mjs`, `svelte.mjs` | Framework helpers |
 | `dist/snow.mjs` / `dist/snow.min.mjs` | ES module |
 | `dist/snow.umd.js` | CommonJS / AMD / script tag, readable |

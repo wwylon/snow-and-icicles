@@ -2,6 +2,14 @@
 
 ## [Unreleased]
 
+## [0.5.1] - 2026-12-18
+
+- Spiders are smaller and more real: eight jointed legs in the alternating gait, they crawl over the page in short dashes and run from the pointer. Some spin an orb web the way orb weavers do (a bridge thread on the wind, the Y, frame, radii, a temporary spiral out from the hub, then the sticky spiral from the outside in), across a gap between two elements or in a top corner of the window, and wait in the hub head down. Webs and hanging threads move in the wind; a fast swipe tears a web; webs tear when their elements move apart. When the weather changes they walk off and the webs fade (before, hanging spiders stayed on the page)
+- Fixed: a lightning flash that started in snow (the button, Snow.lightning()) or just before the weather changed stayed on the screen instead of fading
+- Spider webs: shaped like real orbs, each one different: an uneven frame of 4-7 threads held by anchor threads (some split in a Y) to the surfaces around it, never across another element, the hub above the middle, 12-28 radii, uneven spiral spacing with small gaps; built at a steady walking pace; a fast pointer breaks only the threads it passes through, the broken ends hang and swing in the wind, and the spider runs, comes back and mends the holes; webs and walking spiders move with the page when it scrolls. Spiders are pale over dark backgrounds and dark over light ones
+- Spiders, leaves, petals and hearts melt the snow already lying on the page
+- Wix embedded script loads the script from the GitHub copy on jsDelivr (like every other snippet)
+
 ## [0.5.0] - 2026-12-17
 
 - More things fall: `preset: 'confetti'` (a click bursts confetti; `Snow.burst(x, y)`), `'leaves'`, `'petals'`, `'hearts'`, and `'spiders'` that drop on threads from elements and climb away from the pointer. They land on elements and ride along with them

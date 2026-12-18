@@ -1,6 +1,6 @@
 // Build: an ES module, a UMD/IIFE bundle, minified versions of both, and type definitions.
 // The library has no dependencies; esbuild is only a build-time tool for minifying.
-import { readFileSync, writeFileSync, mkdirSync, copyFileSync, existsSync, cpSync, rmSync } from 'node:fs';
+import { readFileSync, writeFileSync, mkdirSync, copyFileSync, existsSync, cpSync, rmSync, readdirSync } from 'node:fs';
 
 const at = (p) => new URL(p, import.meta.url);
 const src = readFileSync(at('./src/snow.js'), 'utf8');
@@ -9,6 +9,47 @@ const banner = `/*! ${pkg.name} v${pkg.version} | MIT | https://snow-and-icicles
 mkdirSync(at('./dist/'), { recursive: true });
 // the extension, plugin, integrations and site are private: the public copy has only the library, so skip what's missing
 const has = (dir) => existsSync(new URL(dir, import.meta.url));
+// Markdown → HTML for the site's docs and changelog pages: headings, paragraphs, lists (two levels),
+// tables, code blocks and inline code, bold, links. The title (#) is left out: the page header has it.
+const LINKS = { '../README.md': 'https://github.com/wwylon/snow-and-icicles#readme', 'PLATFORMS.md': '../squarespace-webflow-and-others/', 'docs/PLATFORMS.md': '../squarespace-webflow-and-others/' };
+function md(text) {
+  const esc = (s) => s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+  const inline = (s) => s.split(/(`[^`]*`)/).map((part, i) => i % 2 ? '<code>' + esc(part.slice(1, -1)) + '</code>'
+    : esc(part).replace(/\*\*([^*]+)\*\*/g, '<b>$1</b>').replace(/\[([^\]]+)\]\(([^)\s]+)\)/g, (_, t, u) => `<a href="${LINKS[u] || u}">${t}</a>`)).join('');
+  const lines = text.replace(/\r/g, '').split('\n'), out = [];
+  let para = [], list = 0;
+  const flush = () => { if (para.length) out.push('<p>' + inline(para.join(' ')) + '</p>'); para = []; };
+  const closeList = (to) => { while (list > to) { out.push('</li></ul>'); list--; } };
+  for (let i = 0; i < lines.length; i++) {
+    const l = lines[i];
+    if (l.startsWith('```')) {
+      flush(); closeList(0);
+      const code = []; while (++i < lines.length && !lines[i].startsWith('```')) code.push(lines[i]);
+      out.push('<div class="snippet"><button class="copy">Copy</button><code>' + esc(code.join('\n')) + '</code></div>');
+    } else if (/^#{1,4} /.test(l)) {
+      flush(); closeList(0);
+      const n = l.indexOf(' ');
+      const t = l.slice(n + 1).replace(/^\[([^\]]+)\]/, '$1'), id = t.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
+      if (n > 1) out.push(`<h${n} id="${id}">${inline(t)}</h${n}>`);
+    } else if (/^\s*- /.test(l)) {
+      flush();
+      const depth = l.match(/^\s*/)[0].length >= 2 ? 2 : 1;
+      if (depth > list) { out.push('<ul><li>'); list++; } else { closeList(depth); out.push('</li><li>'); }
+      out.push(inline(l.replace(/^\s*- /, '')));
+    } else if (l.startsWith('|')) {
+      flush(); closeList(0);
+      const rows = []; for (; i < lines.length && lines[i].startsWith('|'); i++) rows.push(lines[i].slice(1, -1).split(' | ').map(c => c.trim()));
+      i--;
+      out.push('<div class="table"><table><tr>' + rows[0].map(c => '<th>' + inline(c) + '</th>').join('') + '</tr>' +
+        rows.slice(2).map(r => '<tr>' + r.map(c => '<td>' + inline(c) + '</td>').join('') + '</tr>').join('') + '</table></div>');
+    } else if (!l.trim()) { flush(); }
+    else if (list && /^\s+\S/.test(l)) out.push(' ' + inline(l.trim())); // a list item running on
+    else { closeList(0); para.push(l.trim()); }
+  }
+  flush(); closeList(0);
+  // a heading with nothing under it (like "Unreleased" between releases) is left out
+  return out.join('\n').replace(/<h(\d)[^>]*>[^<]*<\/h\1>\n(?=<h\d|$)/g, '');
+}
 writeFileSync(at('./VERSION'), pkg.version + '\n'); // read by the house publish tool
 // the public repo's package.json (an overlay in publish.manifest.yaml): same dependencies, only the library's scripts
 if (has('./extension/')) writeFileSync(at('./package.public.json'), JSON.stringify({ ...pkg, scripts: { build: pkg.scripts.build, test: pkg.scripts.test, prepublishOnly: pkg.scripts.prepublishOnly } }, null, 2) + '\n');
@@ -84,8 +125,27 @@ if (esbuild) {
   if (existsSync(at('./demo/img/'))) cpSync(at('./demo/img/'), at('./site/img/'), { recursive: true });
   if (existsSync(at('./snow-and-icicles-extension.zip'))) copyFileSync(at('./snow-and-icicles-extension.zip'), at('./site/snow-and-icicles-extension.zip'));
   rmSync(at('./site/CNAME'), { force: true });
+  // the other pages: demo/pages/<slug>.html is the page body after a JSON comment with its title and
+  // picture; demo/page-template.html wraps it into site/<slug>/index.html
+  const pin = (s) => s.replace(/(cdn\.jsdelivr\.net\/gh\/wwylon\/snow-and-icicles@)\d+\.\d+/g, `$1${pkg.version.split('.').slice(0, 2).join('.')}`);
+  const urls = [''];
+  if (has('./demo/pages/')) {
+    copyFileSync(at('./demo/page.css'), at('./site/page.css'));
+    const tpl = readFileSync(at('./demo/page-template.html'), 'utf8');
+    for (const file of readdirSync(at('./demo/pages/')).filter(f => f.endsWith('.html'))) {
+      const raw = readFileSync(at('./demo/pages/' + file), 'utf8'), m = /^<!--\s*(\{[\s\S]*?\})\s*-->\s*/.exec(raw);
+      if (!m) throw new Error(`demo/pages/${file}: starts without the JSON comment`);
+      const meta = { slug: file.replace(/\.html$/, ''), preset: 'gentle', ...JSON.parse(m[1]), body: raw.slice(m[0].length) };
+      // "md": a Markdown file of the repo becomes the page's text, so the page never goes stale
+      if (meta.md) meta.body = meta.body.replace('{{md}}', () => md(readFileSync(at('./' + meta.md), 'utf8')).replace(/^[\s\S]*?(?=<h2)/, '')); // from the first section on
+      mkdirSync(at(`./site/${meta.slug}/`), { recursive: true });
+      writeFileSync(at(`./site/${meta.slug}/index.html`), pin(tpl.replace(/\{\{(\w+)\}\}/g, (_, k) => meta[k] ?? '')));
+      urls.push(meta.slug + '/');
+    }
+  }
   writeFileSync(at('./site/robots.txt'), 'User-agent: *\nAllow: /\nSitemap: https://snow-and-icicles.com/sitemap.xml\n');
-  writeFileSync(at('./site/sitemap.xml'), '<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9"><url><loc>https://snow-and-icicles.com/</loc></url></urlset>\n');
+  writeFileSync(at('./site/sitemap.xml'), '<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">' +
+    urls.map(u => `<url><loc>https://snow-and-icicles.com/${u}</loc></url>`).join('') + '</urlset>\n');
   }
   // the README and docs snippets: same jsDelivr pin, rewritten in place only when the version moved
   for (const f of ['./README.md', './docs/OPTIONS.md', './docs/PLATFORMS.md']) {

@@ -225,7 +225,7 @@ const BUCKET = 96; // px width of the landing-check strips
 // where the recorded sounds live: next to this script (…/sounds/), else the npm copy on jsDelivr
 const SCRIPT_SRC = typeof document !== 'undefined' && document.currentScript && document.currentScript.src;
 const SOUND_BASE = SCRIPT_SRC ? SCRIPT_SRC.replace(/[^/]*$/, '') + 'sounds/'
-  : 'https://cdn.jsdelivr.net/npm/snow-and-icicles@0.5.0/dist/sounds/'; // the build pins the version
+  : 'https://cdn.jsdelivr.net/npm/snow-and-icicles@0.5.1/dist/sounds/'; // the build pins the version
 
 const Sound = {
   base: null, samples: {}, iceGain: null,
@@ -478,10 +478,10 @@ const PRESETS = {
   storm:    { weather: 'rain', glass: 'wet', mist: 0, fog: 0.9, density: 2.6, maxFlakes: 1100, wind: 2.4, gustStrength: 1.8, gustFrequency: 2, windowSnow: 3.5, lightning: 3 },
   // not snow: things that fall (and spiders that drop on threads); the snow itself is off
   confetti: { fall: 'confetti', density: 0, mist: 0, fog: 0, glass: 'none', ground: false },
-  leaves:   { fall: 'leaves', density: 0, mist: 0, fog: 0.3, glass: 'none', ground: false },
-  petals:   { fall: 'petals', density: 0, mist: 0, fog: 0, glass: 'none', ground: false },
-  hearts:   { fall: 'hearts', density: 0, mist: 0, fog: 0, glass: 'none', ground: false },
-  spiders:  { fall: 'spiders', density: 0, mist: 0, fog: 0.5, glass: 'none', ground: false },
+  leaves:   { fall: 'leaves', melt: 0.03, density: 0, mist: 0, fog: 0.3, glass: 'none', ground: false },
+  petals:   { fall: 'petals', melt: 0.03, density: 0, mist: 0, fog: 0, glass: 'none', ground: false },
+  hearts:   { fall: 'hearts', melt: 0.03, density: 0, mist: 0, fog: 0, glass: 'none', ground: false },
+  spiders:  { fall: 'spiders', melt: 0.03, density: 0, mist: 0, fog: 0.5, glass: 'none', ground: false },
   sleet:    { weather: 'sleet', glass: 'wet', mist: 0.5, fog: 0.6, density: 1.5, maxFlakes: 700, wind: 0.8, crystalChance: 0.15, sizeScale: 0.8, crystalTypes: ['clump', 'plate'] },
   blizzard: { mist: 2.5, fog: 1, glass: 'frost', density: 2.8, maxFlakes: 900, wind: 2.2, gustStrength: 1.8, gustFrequency: 2, crystalChance: 0.2, sizeScale: 0.85, windowSnow: 2.5, frostSize: 220, crystalTypes: ['needle', 'plate', 'clump'] }
 };
@@ -1103,9 +1103,7 @@ class SnowEngine {
     if (raining && this.o.ground && this.ground && this.ground.snow && this.o.weather === 'rain') {
       const c = this.ground.cols; for (let i = 0; i < c.length; i++) if (c[i] > 0) c[i] = Math.max(0, c[i] - 0.003 * dt);
     }
-    // lightning, and the thunder after it
-    if (this.flash > 0) this.flash *= Math.pow(0.86, dt);
-    if (this._flashes && this._flashes.length && this.t >= this._flashes[0]) { this._flashes.shift(); this.flash = rand(0.6, 1); }
+    // lightning, and the thunder after it (the flash fades in _step, whatever the weather)
     if (raining && this.o.lightning > 0 && !this.reduced && Math.random() < this.o.lightning / 3600 * dt) this.lightning();
   }
 
@@ -2461,8 +2459,11 @@ class SnowEngine {
     if (this.incoming.length || this.glassSplats.length) this._updateWindowHits(dt);
     for (const p of piles) this._updatePile(p, dt, this._windAt(p.rect.left + p.rect.width / 2, p.rect.top));
     if (this.o.weather !== 'snow' || this.splashes.length || this.rings.length) this._rainStep(dt, piles);
+    // a lightning flash fades, then sometimes flickers once or twice more
+    if (this.flash > 0) { this.flash *= Math.pow(0.86, dt); if (this.flash < 0.01) this.flash = 0; }
+    if (this._flashes && this._flashes.length && this.t >= this._flashes[0]) { this._flashes.shift(); this.flash = rand(0.6, 1); }
     this._goldenStep(dt);
-    if (this.o.fall || this.things.length) this._thingsStep(dt, piles);
+    if (this.o.fall || this.things.length || (this.webs && this.webs.length)) this._thingsStep(dt, piles);
     if (this.o.interactive && !this.reduced) this._footprints();
   }
 
@@ -2471,9 +2472,10 @@ class SnowEngine {
   // carousels, animations), lie there for a while, and fade. Spiders hang from elements' bottom edges.
   _thingsStep(dt, piles) {
     const kind = this.o.fall, T = this.things, W = this.w, H = this.h;
-    if (kind && !this.reduced) {
-      if (kind === 'spiders') this._spidersStep(dt, piles);
-      else {
+    // spiders (and their webs) also need steps after the weather changed: they walk off and the webs fade
+    if ((kind === 'spiders' && !this.reduced) || (this.webs && this.webs.length) || T.some(t => t.kind === 'spider')) this._spidersStep(dt, piles, kind === 'spiders' && !this.reduced);
+    if (kind && kind !== 'spiders' && !this.reduced) {
+      {
         const want = Math.round((kind === 'confetti' ? 90 : kind === 'leaves' ? 45 : 40) * Math.max(0.3, this.o.thingDensity || 1));
         let falling = 0;
         for (const t of T) if (!t.rest && !t.burst && t.kind !== 'spider') falling++;
@@ -2563,36 +2565,466 @@ class SnowEngine {
     if (this.o.sound && Sound.puff) Sound.puff(2);
   }
 
-  // spiders: a few hang from the bottom edges of elements on silk threads, bob, and climb back up
-  // when the pointer comes near; later one drops again somewhere else
-  _spidersStep(dt, piles) {
-    const T = this.things, P = this.ptr;
+  // spiders: small ones crawl over the page in short dashes, stop, and run from the pointer.
+  // Some spin an orb web the way orb weavers do: a bridge thread carried across on the wind, a drop
+  // from its middle that makes a Y and the hub, the frame, the radii, a temporary spiral out from the
+  // hub, then the sticky spiral from the outside in, taking the temporary one down as it goes. Webs go
+  // in a gap between two elements or in a top corner of the window; the spider then sits in the hub,
+  // head down. A fast pointer breaks the threads it passes through; the spider runs, comes back and
+  // mends the holes. Others drop from an element's bottom edge on a thread. The wind moves threads
+  // and webs. When the weather changes the spiders walk off and the webs fade.
+  _spidersStep(dt, piles, on) {
+    const T = this.things, P = this.ptr, W = this.w, H = this.h, s60 = dt / 60;
+    const webs = this.webs || (this.webs = []);
+    const pv = Math.hypot(P.vx, P.vy);
+    this._webWind = (this._webWind || 0) + ((this.windNow || 0) - (this._webWind || 0)) * Math.min(1, 0.04 * dt); // threads follow the wind with a lag
+    const nsx = window.scrollX || 0, nsy = window.scrollY || 0, dsx = this._sx == null ? 0 : nsx - this._sx, dsy = this._sy == null ? 0 : nsy - this._sy;
+    this._sx = nsx; this._sy = nsy;
     let n = 0;
     for (const t of T) if (t.kind === 'spider') n++;
-    if (n < Math.min(5, 1 + (this.w * this.h / 250000 | 0)) && Math.random() < (n < 2 ? 0.04 : 0.01) * dt) {
-      const cands = piles.filter(p => !p.ground && p.rect && p.rect.width > 60 && p.rect.bottom > 0 && p.rect.bottom < this.h - 40);
-      const p = cands.length ? cands[(Math.random() * cands.length) | 0] : null;
-      T.push({ kind: 'spider', p, dx: p ? rand(12, p.rect.width - 12) : rand(40, this.w - 40), len: 0, target: rand(30, p ? 140 : 260),
-        speed: rand(0.6, 1.2), phase: rand(0, TAU), size: rand(5.5, 9), state: 'down', wait: 0 });
+    const maxSpiders = Math.min(6, 2 + (W * H / 300000 | 0)), maxWebs = Math.min(4, 1 + (W * H / 400000 | 0));
+    if (on && n < maxSpiders && Math.random() < (n < 2 ? 0.03 : 0.006) * dt) {
+      const size = rand(1.5, 2.6);
+      const cands = piles.filter(p => !p.ground && p.rect && p.visible && p.rect.width > 60 && p.rect.bottom > 0 && p.rect.bottom < H - 40);
+      if (cands.length && Math.random() < 0.3) {
+        const p = cands[(Math.random() * cands.length) | 0];
+        T.push({ kind: 'spider', mode: 'hang', p, dx: rand(12, p.rect.width - 12), len: 0, target: rand(30, 140), speed: rand(0.5, 1), phase: rand(0, TAU),
+          size, wait: 0, ang: -Math.PI / 2, gait: 0 });
+      } else {
+        const e = (Math.random() * 4) | 0, x = e === 0 ? -15 : e === 1 ? W + 15 : rand(30, W - 30), y = e === 2 ? -15 : e === 3 ? H + 15 : rand(30, H - 30);
+        const s = { kind: 'spider', mode: 'walk', x, y, ang: Math.atan2(H / 2 - y, W / 2 - x) + rand(-0.6, 0.6), size, gait: 0, phase: rand(0, TAU),
+          go: rand(0.6, 1.6), stop: 0, turn: 0, life: rand(25, 50), web: null };
+        if (webs.length < maxWebs && Math.random() < 0.65) { s.web = this._newWeb(piles, webs); if (s.web) { s.web.builder = s; s.life = 200; } }
+        T.push(s);
+      }
+    }
+    // the webs: move with the page, break where the pointer goes through, fade
+    for (let k = webs.length - 1; k >= 0; k--) {
+      const w = webs[k];
+      const gone = !this._webFrame(w);
+      w.age += s60;
+      if (!on || w.abandoned || (w.prog >= 1 && !w.builder && w.age > w.keep)) w.fade -= s60 / 3;
+      if (!gone && !w.torn && w.prog > 0.12 && P.active && pv > 5) this._webCut(w, pv);
+      if (w.torn) w.fade -= s60 * 2.5;
+      if (gone || w.fade <= 0) {
+        webs.splice(k, 1);
+        if (w.builder) { w.builder.web = null; w.builder.mode = 'walk'; w.builder.life = rand(4, 12); }
+        continue;
+      }
+      if (w.torn && w.builder) { const b = w.builder; b.web = null; b.mode = 'walk'; b.flee = 1; b.life = rand(4, 12); w.builder = null; }
     }
     for (let k = T.length - 1; k >= 0; k--) {
       const s = T[k];
       if (s.kind !== 'spider') continue;
-      if (s.p && (!s.p.visible || !s.p.rect)) { T.splice(k, 1); continue; }
-      const ax = s.p ? s.p.rect.left + s.dx : s.dx, ay = s.p ? s.p.rect.bottom : 0;
       s.phase += 0.03 * dt;
-      s.ax = ax; s.ay = ay;
-      s.x = ax + Math.sin(s.phase) * Math.min(10, s.len * 0.08); s.y = ay + s.len;
-      const near = P.active && Math.hypot(P.x - s.x, P.y - s.y) < 70;
-      if (near) s.state = 'up';
-      if (s.state === 'down') { s.len += s.speed * dt; if (s.len >= s.target) { s.state = 'hang'; s.wait = rand(4, 12); } }
-      else if (s.state === 'hang') { s.len = s.target + Math.sin(s.phase * 0.7) * 3; s.wait -= dt / 60; if (s.wait < 0) s.state = 'up'; }
-      else { s.len -= (near ? 4 : 1.2) * dt; if (s.len <= 0) T.splice(k, 1); }
+      if (s.mode === 'hang') {
+        if (s.p && (!s.p.visible || !s.p.rect)) { T.splice(k, 1); continue; }
+        const ax = s.p ? s.p.rect.left + s.dx : s.dx, ay = s.p ? s.p.rect.bottom : 0;
+        s.ax = ax; s.ay = ay;
+        // the thread swings in the wind: a longer thread swings further
+        s.x = ax + (Math.sin(s.phase) * 0.06 + this._webWind * 0.05) * Math.min(160, s.len); s.y = ay + s.len * (1 - Math.min(0.15, Math.abs(this._webWind) * 0.02));
+        const near = P.active && Math.hypot(P.x - s.x, P.y - s.y) < 70;
+        if (near || !on) s.state = 'up';
+        if (!s.state) { s.len += s.speed * dt; s.gait += 0.05 * dt; if (s.len >= s.target) { s.state = 'hang'; s.wait = rand(4, 12); } }
+        else if (s.state === 'hang') { s.len = s.target + Math.sin(s.phase * 0.7) * 3; s.wait -= s60; if (s.wait < 0) s.state = 'up'; }
+        else { s.len -= (near ? 4 : 1.2) * dt; s.gait += 0.25 * dt; if (s.len <= 0) T.splice(k, 1); }
+        continue;
+      }
+      const w = s.web;
+      if (s.away > 0) s.away -= s60;
+      // it is on the page: when the page scrolls, it goes with it
+      if (s.mode === 'walk' && (dsx || dsy)) { s.x -= dsx; s.y -= dsy; }
+      if (s.mode === 'walk' && !w && (s.x < -200 || s.x > W + 200 || s.y < -200 || s.y > H + 200)) { T.splice(k, 1); continue; } // scrolled far away
+      if (w && s.mode === 'walk' && !(s.away > 0)) {
+        // back to the web: to start it, to a hole to mend, to where the build stopped, or to the hub
+        let tgt, next;
+        if (w.prog <= 0) { tgt = w.Asc[w.i0][0]; next = 'build'; }
+        else if (w.cuts.length) { const c = w.cuts[0]; tgt = [w.H[0] + c.x, w.H[1] + c.y]; next = 'repair'; }
+        else if (w.prog < 1) { tgt = this._webSpider(w); next = 'build'; }
+        else { tgt = this._webAt(w, 0, 0); next = 'sit'; }
+        if (Math.hypot(tgt[0] - s.x, tgt[1] - s.y) < 5) { s.mode = next; s.rp = rand(0, TAU); if (next === 'sit' && !(s.wait > 0)) s.wait = rand(15, 35); }
+        else s.want = Math.atan2(tgt[1] - s.y, tgt[0] - s.x);
+      }
+      if (s.mode === 'build' || s.mode === 'sit' || s.mode === 'repair') {
+        if (!w || !on) { s.mode = 'walk'; if (w) { w.abandoned = w.prog < 1; w.builder = null; } s.web = null; s.life = rand(4, 10); continue; }
+        if (P.active && Math.hypot(P.x - s.x, P.y - s.y) < 45) { s.mode = 'walk'; s.flee = 1; s.away = rand(3, 7); continue; } // runs, comes back later
+        const ox = s.x, oy = s.y;
+        if (s.mode === 'build') {
+          // to the next point of the build at a walking pace; the build goes on only as it gets there
+          const pt = this._webSpider(w), dx = pt[0] - s.x, dy = pt[1] - s.y, d = Math.hypot(dx, dy), v = (0.9 + s.size * 0.25) * dt;
+          if (d <= v) { s.x = pt[0]; s.y = pt[1]; w.prog = Math.min(1, w.prog + s60 / w.time); }
+          else { s.x += dx / d * v; s.y += dy / d * v; }
+          if (w.prog >= 1) { s.mode = 'sit'; s.wait = rand(15, 35); }
+        } else if (s.mode === 'repair') {
+          const c = w.cuts[0];
+          if (!c) { s.mode = 'walk'; continue; }
+          // back and forth across the hole, laying new thread; the hole closes
+          s.rp += 0.05 * dt;
+          const rr = c.r * 0.55, tx = w.H[0] + c.x + Math.cos(s.rp) * rr, ty = w.H[1] + c.y + Math.sin(s.rp * 1.3) * rr;
+          const dx = tx - s.x, dy = ty - s.y, d = Math.hypot(dx, dy), v = Math.min(d, 0.9 * dt);
+          if (d > 0.01) { s.x += dx / d * v; s.y += dy / d * v; }
+          c.r -= 0.07 * dt;
+          if (c.r < 3) w.cuts.shift();
+        } else {
+          const h = this._webAt(w, 0, 0);
+          s.x = h[0]; s.y = h[1]; s.ang = Math.PI / 2; // orb weavers wait in the hub head down
+          if (Math.random() < 0.008 * dt) s.gait += 1.5;
+          s.wait -= s60;
+          if (s.wait < 0) { s.mode = 'walk'; s.web = null; w.builder = null; s.life = rand(6, 15); }
+        }
+        if (Math.hypot(s.x - ox, s.y - oy) > 0.2) { s.ang = Math.atan2(s.y - oy, s.x - ox); s.gait += Math.hypot(s.x - ox, s.y - oy) * 0.55 / s.size; }
+        continue;
+      }
+      // walking: short dashes and pauses, a wandering heading, away from the pointer and the edges
+      s.life -= s60;
+      const leaving = !on || s.life < 0;
+      if (leaving && w) { w.builder = null; w.abandoned = w.prog < 1; s.web = null; }
+      const dp = Math.hypot(P.x - s.x, P.y - s.y), scared = P.active && dp < 90;
+      if (scared) { s.flee = 1; s.want = Math.atan2(s.y - P.y, s.x - P.x); if (s.web) s.away = Math.max(s.away || 0, 2); }
+      if (s.flee) { s.flee -= s60 * 0.8; if (s.flee < 0) s.flee = 0; }
+      if (leaving && !scared) {
+        const dl = s.x, dr = W - s.x, du = s.y, dd = H - s.y, m = Math.min(dl, dr, du, dd);
+        s.want = m === dl ? Math.PI : m === dr ? 0 : m === du ? -Math.PI / 2 : Math.PI / 2;
+        if (s.x < -20 || s.x > W + 20 || s.y < -20 || s.y > H + 20) { T.splice(k, 1); continue; }
+      }
+      if (s.stop > 0) { s.stop -= s60; if (s.flee) s.stop = 0; continue; }
+      s.go -= s60;
+      if (s.go < 0) { s.stop = s.flee || leaving ? 0 : rand(0.2, s.web ? 0.6 : 1.6); s.go = rand(0.4, 1.8); s.turn = rand(-0.06, 0.06); if (!s.web && Math.random() < 0.3) s.ang += rand(-1.2, 1.2); }
+      const inside = s.x > 15 && s.x < W - 15 && s.y > 15 && s.y < H - 15;
+      // a spider whose web scrolled away waits for it at the edge rather than walking off the screen
+      if (!leaving && !inside && s.want === undefined) s.want = Math.atan2(H / 2 - s.y, W / 2 - s.x);
+      if (s.want !== undefined) {
+        let diff = s.want - s.ang; diff -= TAU * Math.round(diff / TAU);
+        s.ang += Math.max(-0.15, Math.min(0.15, diff)) * dt;
+        if (s.web || (!scared && Math.abs(diff) < 0.2 && inside)) s.want = undefined; // a web walker aims again next frame
+      } else s.ang += (s.turn + Math.sin(s.phase * 1.7) * 0.015) * dt;
+      const v = (s.flee ? 4.2 : leaving ? 2.4 : 1.6) * (0.6 + s.size * 0.2) * dt;
+      s.x += Math.cos(s.ang) * v; s.y += Math.sin(s.ang) * v;
+      s.gait += v * 0.55 / s.size;
+    }
+  }
+
+  // the pointer went fast through a web: break the threads around where it passed (only there)
+  _webCut(w, pv) {
+    const P = this.ptr;
+    let added = false;
+    for (const q of [0, 0.5, 1]) {
+      const px = P.x - P.vx * q, py = P.y - P.vy * q;
+      if (!inPoly(px, py, w.F)) continue;
+      const rx = px - w.H[0], ry = py - w.H[1];
+      const near = w.cuts.find(c => Math.hypot(c.x - rx, c.y - ry) < c.r * 0.7);
+      if (near) near.r = Math.min(24, near.r + 0.3);
+      else { w.cuts.push({ x: rx, y: ry, r: Math.min(18, 6 + pv * 0.5) }); added = true; }
+    }
+    if (!added) return;
+    let a = 0; for (const c of w.cuts) a += c.r * c.r * Math.PI;
+    if (w.cuts.length > 16 || a > 0.45 * polyArea(w.F)) { w.torn = true; return; } // too much of it is gone
+    const s = w.builder;
+    if (s && (s.mode === 'sit' || s.mode === 'build')) { s.mode = 'walk'; s.stop = rand(0.8, 2.5); } // startled, then goes to mend it
+  }
+
+  // Where a web can go: across a gap between two elements (side by side, or one above the other),
+  // else in a top corner of the window. Like a real orb: an uneven frame of 4-7 threads around a hub
+  // that sits above the middle (the lower part is the bigger one), held by anchor threads to the
+  // surfaces around it, some of them split in a Y. Gap webs keep page positions, so they scroll with
+  // the page; one goes when one of its elements is removed or moves away.
+  _newWeb(piles, webs) {
+    const W = this.w, H = this.h, sx = window.scrollX || 0, sy = window.scrollY || 0;
+    const els = piles.filter(p => !p.ground && p.rect && p.visible && p.el && p.rect.top > 0 && p.rect.bottom < H && p.rect.left >= 0 && p.rect.right <= W);
+    const used = (a, b) => webs.some(w => w.pa === a || w.pb === b || w.pa === b || w.pb === a);
+    const sites = [];
+    // nothing else may stand in the gap (a web is never spun over another element)
+    const shown = piles.filter(p => !p.ground && p.rect && p.visible);
+    const clear = (a, b, x0, y0, x1, y1) => !shown.some(p => p !== a && p !== b && p.rect.left < x1 - 2 && p.rect.right > x0 + 2 && p.rect.top < y1 - 2 && p.rect.bottom > y0 + 2);
+    for (const a of els) for (const b of els) {
+      if (a === b || used(a, b) || !!a.pinned !== !!b.pinned) continue;
+      const A = a.rect, B = b.rect;
+      const gx = B.left - A.right, ovy = Math.min(A.bottom, B.bottom) - Math.max(A.top, B.top);
+      if (gx > 24 && gx < 240 && ovy > 50 && clear(a, b, A.right, Math.max(A.top, B.top), B.left, Math.min(A.bottom, B.bottom))) sites.push({ a, b, dir: 'x', gap: gx, ov: ovy });
+      const gy = B.top - A.bottom, ovx = Math.min(A.right, B.right) - Math.max(A.left, B.left);
+      if (gy > 24 && gy < 220 && ovx > 60 && clear(a, b, Math.max(A.left, B.left), A.bottom, Math.min(A.right, B.right), B.top)) sites.push({ a, b, dir: 'y', gap: gy, ov: ovx });
+    }
+    let kind, right = false, pa = null, pb = null, reg, walls;
+    if (sites.length && Math.random() < 0.75) {
+      const st = sites[(Math.random() * sites.length) | 0], A = st.a.rect, B = st.b.rect;
+      kind = st.a.pinned ? 'fixed' : 'page';
+      const ox = kind === 'page' ? sx : 0, oy = kind === 'page' ? sy : 0;
+      pa = st.a; pb = st.b;
+      const span = Math.min(st.ov * 0.95, Math.max(st.gap * rand(1.2, 2.2), 90), 230);
+      if (st.dir === 'x') {
+        const top = Math.max(A.top, B.top) + rand(0.05, 0.95) * (st.ov - span) + oy;
+        reg = [A.right + ox, top, B.left + ox, top + span];
+        walls = [[A.right + ox, Math.max(A.top + oy, top - 40), A.right + ox, Math.min(A.bottom + oy, top + span + 40)],
+                 [B.left + ox, Math.max(B.top + oy, top - 40), B.left + ox, Math.min(B.bottom + oy, top + span + 40)]];
+      } else {
+        const left = Math.max(A.left, B.left) + rand(0.05, 0.95) * (st.ov - span) + ox;
+        reg = [left, A.bottom + oy, left + span, B.top + oy];
+        walls = [[Math.max(A.left + ox, left - 40), A.bottom + oy, Math.min(A.right + ox, left + span + 40), A.bottom + oy],
+                 [Math.max(B.left + ox, left - 40), B.top + oy, Math.min(B.right + ox, left + span + 40), B.top + oy]];
+      }
+      for (const p of [pa, pb]) p._webPos = [p.rect.left + sx, p.rect.top + (p.pinned ? 0 : sy)];
+    } else {
+      right = Math.random() < 0.5; kind = 'corner';
+      const key = right ? 'wr' : 'wl';
+      if (webs.some(w => w.pa === key)) return null;
+      pa = key;
+      const a = rand(110, Math.min(250, W * 0.3)), b = a * rand(0.7, 1.4);
+      reg = [0, 0, a, b];
+      walls = [[0, 0, a * 1.4, 0], [0, 0, 0, b * 1.4]]; // the top edge and the side of the window (x from that side)
+    }
+    // the hub: above the middle; the frame: 4-7 corners at uneven angles and distances around it
+    const rw = reg[2] - reg[0], rh = reg[3] - reg[1];
+    const hub = [reg[0] + rw * rand(0.38, 0.62), reg[1] + rh * rand(kind === 'corner' ? 0.3 : 0.33, 0.46)];
+    const nv = 4 + ((Math.random() * 4) | 0), a0 = rand(0, TAU), V = [];
+    for (let i = 0; i < nv; i++) {
+      const a = a0 + (i + rand(-0.32, 0.32)) * TAU / nv, dx = Math.cos(a), dy = Math.sin(a);
+      // how far to the edge of the region that way
+      let d = 1e9;
+      if (dx > 1e-6) d = Math.min(d, (reg[2] - hub[0]) / dx); if (dx < -1e-6) d = Math.min(d, (reg[0] - hub[0]) / dx);
+      if (dy > 1e-6) d = Math.min(d, (reg[3] - hub[1]) / dy); if (dy < -1e-6) d = Math.min(d, (reg[1] - hub[1]) / dy);
+      d *= rand(0.62, 0.97);
+      V.push([hub[0] + dx * d, hub[1] + dy * d]);
+    }
+    // anchor threads: each corner to the nearest point of a surface, some split in two (a Y)
+    const near = (p, skip) => {
+      let best = null, bd = 1e9;
+      for (const [x0, y0, x1, y1] of walls) {
+        const ex = x1 - x0, ey = y1 - y0, t = clamp(((p[0] - x0) * ex + (p[1] - y0) * ey) / (ex * ex + ey * ey || 1), 0, 1);
+        const q = [x0 + ex * t, y0 + ey * t], d = Math.hypot(q[0] - p[0], q[1] - p[1]);
+        if (d < bd && (!skip || Math.hypot(q[0] - skip[0], q[1] - skip[1]) > 12)) { bd = d; const l = Math.hypot(ex, ey) || 1; best = q; best.d = [ex / l, ey / l]; }
+      }
+      return best;
+    };
+    const A = V.map(v => {
+      const q = near(v), out = [q];
+      if (Math.random() < 0.4) {
+        // a second foot: along the same surface a little way off, or on the other surface
+        const o = (Math.random() < 0.5 ? -1 : 1) * rand(10, 26), along = [q[0] + q.d[0] * o, q[1] + q.d[1] * o];
+        out.push(Math.random() < 0.5 ? along : (near(v, q) || along));
+      }
+      return out;
+    });
+    // the bridge: the top corner and its higher neighbour
+    let i0 = 0; for (let i = 1; i < nv; i++) if (V[i][1] < V[i0][1]) i0 = i;
+    const nA = (i0 + 1) % nv, nB = (i0 + nv - 1) % nv, i1 = V[nA][1] < V[nB][1] ? nA : nB;
+    let low = 0; for (let i = 1; i < nv; i++) if (V[i][1] > V[low][1]) low = i;
+    if (low === i0 || low === i1) low = (i1 + (i1 === nA ? 1 : nv - 1)) % nv;
+    const w = { kind, right, V, A, hubL: hub, i0, i1, low, dir: i1 === nA ? 1 : -1, pa, pb, F: [], Asc: [], cuts: [], prog: 0, time: rand(30, 50), age: 0, fade: 1,
+      torn: false, abandoned: false, ph: rand(0, TAU), builder: null };
+    w.keep = w.time * 2.5 + rand(60, 140);
+    if (!this._webFrame(w)) return null;
+    // radii: toward every frame corner, then more until no gap is wider than this web's own limit,
+    // each a little off, as a spider would lay them
+    const H0 = w.H, th = w.F.map(p => Math.atan2(p[1] - H0[1], p[0] - H0[0]));
+    const first = [th[i0], th[i1], th[low]], gapMax = rand(0.3, 0.55);
+    const all = th.slice().sort((x, y) => x - y);
+    for (let guard = 0; guard < 50; guard++) {
+      let gi = -1, gw = 0;
+      for (let i = 0; i < all.length; i++) { const a = all[i], b = i + 1 < all.length ? all[i + 1] : all[0] + TAU, g = b - a; if (g > gw) { gw = g; gi = i; } }
+      if (gw < gapMax) break;
+      all.splice(gi + 1, 0, all[gi] + gw * rand(0.4, 0.6));
+      all.sort((x, y) => x - y);
+    }
+    const isFirst = (a) => first.some(f => Math.abs(Math.atan2(Math.sin(a - f), Math.cos(a - f))) < 1e-6);
+    w.th = all.map(a => { const b = th.some(t => Math.abs(t - a) < 1e-6) ? a : a + rand(-0.08, 0.08); return Math.atan2(Math.sin(b), Math.cos(b)); }).sort((x, y) => x - y);
+    // build order: the Y's three radii first, then the rest, always into the widest open sector (spiders balance the web)
+    const left = w.th.map((a, i) => i).filter(i => !isFirst(w.th[i])), done = w.th.map((a, i) => i).filter(i => isFirst(w.th[i]));
+    w.order = [];
+    while (left.length) {
+      let best = 0, bd = -1;
+      left.forEach((i, q) => { let d = 9; for (const j of done) d = Math.min(d, Math.abs(Math.atan2(Math.sin(w.th[i] - w.th[j]), Math.cos(w.th[i] - w.th[j])))); if (d > bd) { bd = d; best = q; } });
+      const i = left.splice(best, 1)[0]; w.order.push(i); done.push(i);
+    }
+    w.firstIdx = w.th.map((a, i) => i).filter(i => isFirst(w.th[i]));
+    this._webFrame(w);
+    // the sticky spiral: 5-9 px apart; each crossing a little off, and a few gaps where it turned back
+    const L = Array.from(w.L).sort((a, b) => a - b), Lmid = L[L.length >> 1] || 60;
+    w.turnsCap = Math.max(5, Math.min(18, Math.round(Lmid * 0.7 / rand(5, 9))));
+    w.turnsAux = Math.random() < 0.5 ? 3 : 4; w.c0 = rand(0.88, 0.96);
+    const N = w.turnsCap * w.th.length + 2;
+    w.cj = new Float32Array(N); w.cs = new Uint8Array(N);
+    let drift = 0;
+    for (let k = 0; k < N; k++) { drift = drift * 0.7 + rand(-0.35, 0.35); w.cj[k] = drift; w.cs[k] = Math.random() < 0.04 ? 1 : 0; }
+    webs.push(w);
+    return w;
+  }
+
+  // on the screen now: the frame F, the anchor feet Asc, the hub H and each radius' length L
+  _webFrame(w) {
+    for (const p of [w.pa, w.pb]) {
+      if (!p || typeof p === 'string') continue;
+      if (!p.el.isConnected) return false;
+      // moved on the page (not just scrolled): the web breaks. Headings are left out: their box
+      // switches between the text line and the block as they cross the screen's edge
+      if (p.visible && p._webPos && !/^H[1-6]$/.test(p.el.tagName)) {
+        const msy = p.pinned ? 0 : (this._measSY == null ? this._sy : this._measSY);
+        if (Math.abs(p.rect.left + this._sx - p._webPos[0]) > 40 || Math.abs(p.rect.top + msy - p._webPos[1]) > 40) w.torn = true;
+      }
+    }
+    const sx = this._sx || 0, sy = this._sy || 0, W = this.w;
+    const S = w.kind === 'page' ? (p) => [p[0] - sx, p[1] - sy] : w.kind === 'fixed' ? (p) => [p[0], p[1]] : (p) => [w.right ? W - p[0] : p[0], p[1]];
+    w.F = w.V.map(S); w.Asc = w.A.map(a => a.map(S)); w.H = S(w.hubL);
+    let x0 = 1e9, x1 = -1e9, y0 = 1e9, y1 = -1e9, per = 0;
+    const F = w.F;
+    for (let i = 0; i < F.length; i++) { const p = F[i], q = F[(i + 1) % F.length]; per += Math.hypot(q[0] - p[0], q[1] - p[1]); x0 = Math.min(x0, p[0]); x1 = Math.max(x1, p[0]); y0 = Math.min(y0, p[1]); y1 = Math.max(y1, p[1]); }
+    w.per = per;
+    w.off = y1 < -60 || y0 > this.h + 60 || x1 < -60 || x0 > this.w + 60; // scrolled out of sight
+    if (w.th) {
+      // the shape is fixed in its own frame; only a mirrored corner web changes when the window does
+      if (!w.L || w.kind === 'corner' && w._W !== W) {
+        w.L = w.L || new Float32Array(w.th.length); w._W = W;
+        for (let i = 0; i < w.th.length; i++) w.L[i] = rayToPoly(w.H, Math.cos(w.th[i]), Math.sin(w.th[i]), F);
+        w.Lmid = 0;
+      }
+    }
+    return true;
+  }
+
+  // a point of the web: radius i at fraction r of its length (r 0 = the hub), moved by the wind.
+  // The frame is tied down, so the middle moves most; it sways and flutters a little all the time.
+  _webAt(w, i, r) {
+    const L = w.L ? w.L[i] : 0, a = w.th ? w.th[i] : 0;
+    const give = Math.min(1, w.per / 500), free = 1 - r * r;
+    const wind = Math.max(-4, Math.min(4, this._webWind || 0));
+    const flutter = (Math.sin(this.t * 2.1 + w.ph) * 0.7 + Math.sin(this.t * 3.7 + w.ph * 2) * 0.35) * (0.35 + Math.abs(wind) * 0.5);
+    return [w.H[0] + Math.cos(a) * L * r + (wind * 3.2 + flutter) * give * free, w.H[1] + Math.sin(a) * L * r + Math.abs(wind) * 0.5 * give * free];
+  }
+
+  // the build, as stages of w.prog: [bridge, Y, frame, radii, temporary spiral, sticky spiral]
+  _webStage(w) {
+    const S = [0.1, 0.08, 0.1, 0.22, 0.08, 0.42];
+    let p = w.prog;
+    for (let i = 0; i < S.length; i++) { if (p < S[i] || i === S.length - 1) return [i, Math.min(1, p / S[i])]; p -= S[i]; }
+  }
+
+  _webSpider(w) {
+    const [st, u] = this._webStage(w), F = w.F, lerp = (a, b, t) => [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t];
+    const hub = this._webAt(w, 0, 0), A0 = w.Asc[w.i0][0], A1 = w.Asc[w.i1][0], mid = lerp(A0, A1, 0.5);
+    if (st === 0) return A0;                                                    // letting the bridge thread fly
+    if (st === 1) return u < 0.4 ? lerp(A0, mid, u / 0.4) : u < 0.7 ? lerp(mid, hub, (u - 0.4) / 0.3) : lerp(hub, F[w.low], (u - 0.7) / 0.3); // along it, then the drop
+    if (st === 2) {                                                             // around the frame, from the bottom of the Y
+      const n = F.length, q = u * n, e = Math.min(n - 1, q | 0), a = F[(w.low + e) % n], b2 = F[(w.low + e + 1) % n];
+      return lerp(a, b2, q - e);
+    }
+    if (st === 3) {                                                             // out along each new radius and back
+      const q = u * w.order.length, i = w.order[Math.min(w.order.length - 1, q | 0)], f = q % 1;
+      return this._webAt(w, i, f < 0.5 ? f * 2 : 2 - f * 2);
+    }
+    const sp = st === 4 ? this._auxK(w, Math.floor(u * w.turnsAux * w.th.length)) : this._capK(w, Math.floor(u * w.turnsCap * w.th.length));
+    return this._webRing(w, sp[0], sp[1]);
+  }
+  // a point of a spiral: round near the hub, following the frame's shape further out (as in real orbs)
+  _webRing(w, i, r) {
+    if (!w.Lmid) { const L = Array.from(w.L).sort((a, b) => a - b); w.Lmid = L[L.length >> 1]; }
+    const L = w.L[i], d = Math.min(L * 0.97, r * (r * L + (1 - r) * w.Lmid));
+    return this._webAt(w, i, L ? d / L : 0);
+  }
+  // the spirals cross the radii one after another: crossing k is [radius index, fraction]
+  _auxK(w, k) { const n = w.th.length; return [k % n, 0.1 + 0.5 * k / (w.turnsAux * n)]; }
+  _capK(w, k) { const n = w.th.length; return [(n - 1) - k % n, Math.max(0.2, w.c0 - 0.7 * k / (w.turnsCap * n) + w.cj[k] * 0.7 / w.turnsCap)]; }
+
+  _drawWebs(g) {
+    const webs = this.webs;
+    if (!webs || !webs.length) return;
+    for (const w of webs) {
+      if (!w.L || w.off) continue;
+      const [st, u] = this._webStage(w), F = w.F, n = w.th.length, at = (i, r) => this._webAt(w, i, r);
+      const hub = at(0, 0), main = new Path2D(), thin = new Path2D();
+      const cuts = w.cuts, H0 = w.H;
+      const cutAt = (x, y) => { for (const c of cuts) { const dx = x - H0[0] - c.x, dy = y - H0[1] - c.y; if (dx * dx + dy * dy < c.r * c.r) return c; } return null; };
+      const wind0 = Math.max(-4, Math.min(4, this._webWind || 0));
+      // a broken thread: its loose end curls down and swings in the wind
+      const dangle = (P2, x, y, ux, uy, c) => {
+        const l = Math.min(16, 4 + c.r * 0.6), sw = (wind0 * 2.2 + Math.sin(this.t * 2.3 + c.x * 0.13 + x * 0.05) * 1.6) * l / 10;
+        P2.moveTo(x, y); P2.quadraticCurveTo(x + ux * l * 0.55, y + uy * l * 0.55 + l * 0.15, x + ux * l * 0.3 + sw, y + Math.abs(uy) * l * 0.2 + l * 0.85);
+      };
+      // a thread from a to b; where the pointer broke it, a gap
+      const line = (P2, a, b) => {
+        if (!cuts.length) { P2.moveTo(a[0], a[1]); P2.lineTo(b[0], b[1]); return; }
+        const m = Math.max(1, Math.ceil(Math.hypot(b[0] - a[0], b[1] - a[1]) / 7));
+        const L = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1, ux = (b[0] - a[0]) / L, uy = (b[1] - a[1]) / L;
+        let pen = false, was = null;
+        for (let q = 0; q < m; q++) {
+          const x0 = a[0] + (b[0] - a[0]) * q / m, y0 = a[1] + (b[1] - a[1]) * q / m, x1 = a[0] + (b[0] - a[0]) * (q + 1) / m, y1 = a[1] + (b[1] - a[1]) * (q + 1) / m;
+          const c = cutAt((x0 + x1) / 2, (y0 + y1) / 2);
+          if (c) { if (pen) dangle(P2, x0, y0, ux, uy, c); pen = false; was = c; continue; }
+          if (!pen) { if (was) dangle(P2, x0, y0, -ux, -uy, was); P2.moveTo(x0, y0); }
+          P2.lineTo(x1, y1); pen = true; was = null;
+        }
+      };
+      const wind = Math.max(-4, Math.min(4, this._webWind || 0));
+      // frame threads hang in a slight curve, and give a little to the wind
+      const frame = (a, b, t) => {
+        const e = [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t], len = Math.hypot(e[0] - a[0], e[1] - a[1]);
+        const c = [(a[0] + e[0]) / 2 + wind * len * 0.012, (a[1] + e[1]) / 2 + len * 0.025];
+        let prev = a;
+        for (let q = 1; q <= 6; q++) { const s = q / 6, z = 1 - s, p = [z * z * a[0] + 2 * z * s * c[0] + s * s * e[0], z * z * a[1] + 2 * z * s * c[1] + s * s * e[1]]; line(main, prev, p); prev = p; }
+      };
+      // a radius: from the hub out to fraction r, bending with the web in the wind
+      const radius = (i, r) => { let prev = hub; for (let q = 1; q <= 4; q++) { const p = at(i, r * q / 4); line(main, prev, p); prev = p; } };
+      const A0 = w.Asc[w.i0][0], A1 = w.Asc[w.i1][0], nF = F.length;
+      const anchors = (i) => { for (const p of w.Asc[i]) frame(p, F[i], 1); };
+      if (st <= 1) {
+        // the bridge thread drifts across, sagging and blown downwind, until it catches
+        const t = st === 0 ? u : 1, e = [A0[0] + (A1[0] - A0[0]) * t + wind * 6 * (1 - t), A0[1] + (A1[1] - A0[1]) * t + 18 * Math.sin(t * Math.PI) * (st === 0 ? 1 : 0)];
+        main.moveTo(A0[0], A0[1]); main.quadraticCurveTo((A0[0] + e[0]) / 2 + wind * 4 * (1 - t * 0.6), (A0[1] + e[1]) / 2 + 14 * (1 - t * 0.7), e[0], e[1]);
+      }
+      if (st === 1) {
+        const mid = [(A0[0] + A1[0]) / 2, (A0[1] + A1[1]) / 2 + 4], lo = F[w.low];
+        if (u > 0.4) { const t = Math.min(1, (u - 0.4) / 0.3); line(main, mid, [mid[0] + (hub[0] - mid[0]) * t, mid[1] + (hub[1] - mid[1]) * t]); }
+        if (u > 0.7) { const t = (u - 0.7) / 0.3; line(main, hub, [hub[0] + (lo[0] - hub[0]) * t, hub[1] + (lo[1] - hub[1]) * t]); }
+      }
+      if (st >= 2) {
+        // the bridge is now the top of the frame and its two anchor threads; the Y, the first radii
+        anchors(w.i0); anchors(w.i1); frame(F[w.i0], F[w.i1], 1); anchors(w.low);
+        for (const i of w.firstIdx) radius(i, 1);
+        // the frame, around from the bottom of the Y, tied to the surfaces at each corner
+        const q = st === 2 ? u * nF : nF;
+        for (let k = 0; k < nF && k < q; k++) {
+          const i = (w.low + k) % nF, j = (i + 1) % nF;
+          frame(F[i], F[j], Math.min(1, q - k));
+          if (q - k >= 1) anchors(j);
+        }
+      }
+      if (st >= 3) {
+        const q = st === 3 ? u * w.order.length : w.order.length;
+        for (let s = 0; s < w.order.length && s < q; s++) {
+          const f = Math.min(1, q - s);
+          radius(w.order[s], f >= 1 ? 1 : f < 0.5 ? f * 2 : 1);
+        }
+      }
+      if (st >= 4) {
+        // the hub: a small tight mesh
+        for (const r of [0.04, 0.07, 0.1]) for (let i = 0; i < n; i++) line(thin, this._webRing(w, i, r), this._webRing(w, (i + 1) % n, r));
+        // the temporary spiral, out from the hub; the sticky spiral takes it down as it comes in
+        const capNow = st === 5 ? this._capK(w, Math.floor(u * w.turnsCap * n))[1] : 2;
+        const ka = (st === 4 ? u : 1) * w.turnsAux * n;
+        for (let k = 1; k < ka; k++) {
+          const p0 = this._auxK(w, k - 1), p1 = this._auxK(w, k);
+          if (p1[1] < capNow - 0.04) line(thin, this._webRing(w, p0[0], p0[1]), this._webRing(w, p1[0], p1[1]));
+        }
+      }
+      if (st === 5) {
+        const kc = u * w.turnsCap * n;
+        let prev = null;
+        for (let k = 0; k <= kc; k++) {
+          const c = this._capK(w, k), pt = this._webRing(w, c[0], c[1]);
+          if (prev && !w.cs[k]) line(main, prev, pt);
+          prev = pt;
+        }
+      }
+      // drawn twice: a faint dark line for light pages, a silvery one for dark pages
+      const al = Math.max(0, Math.min(1, w.fade));
+      g.lineCap = 'round';
+      g.strokeStyle = `rgba(40,50,70,${0.15 * al})`; g.lineWidth = 1.3; g.stroke(main);
+      g.strokeStyle = `rgba(232,238,248,${0.55 * al})`; g.lineWidth = 0.6; g.stroke(main);
+      g.strokeStyle = `rgba(232,238,248,${0.3 * al})`; g.lineWidth = 0.5; g.stroke(thin);
     }
   }
 
   _drawThings(g) {
     const T = this.things;
+    this._drawWebs(g);
     if (!T.length) return;
     const d = this.dpr;
     for (const t of T) {
@@ -2620,25 +3052,57 @@ class SnowEngine {
     g.globalAlpha = 1;
   }
 
+  // a small spider seen from above: abdomen, head part, eight jointed legs moving in the
+  // alternating four-and-four gait real spiders use. Over a dark page it is a pale, sandy spider with
+  // a dark outline; over a light page a dark brown one with a faint light rim (from the brightness map)
   _drawSpider(g, s) {
     if (s.x === undefined) return;
-    g.strokeStyle = 'rgba(220,220,230,0.55)'; g.lineWidth = 0.7;
-    g.beginPath(); g.moveTo(s.ax, s.ay); g.lineTo(s.x, s.y); g.stroke();
-    const r = s.size, x = s.x, y = s.y + r;
-    g.fillStyle = '#111'; g.strokeStyle = '#111'; g.lineWidth = 1.1;
-    const wig = Math.sin(s.phase * 6) * 0.15;
-    for (const side of [-1, 1]) for (let i = 0; i < 4; i++) {
-      const a = -0.6 + i * 0.4 + wig * (i % 2 ? 1 : -1);
-      g.beginPath(); g.moveTo(x, y);
-      g.quadraticCurveTo(x + side * r * 1.4, y + a * r * 2 - r, x + side * r * 2.2, y + a * r * 2.2 + r * 0.6);
-      g.stroke();
+    const d = this.dpr, r = s.size;
+    // what is under it, read a few times a second
+    if (s.bgT == null || this.t - s.bgT > 0.25 || this.t < s.bgT) {
+      s.bgT = this.t;
+      const x = clamp(s.x, 0, this.w - 1), y = clamp(s.y, 0, this.h - 1);
+      s.bg = x === s.x && y === s.y ? this._bgLum(x, y) : (s.bg == null ? 0.2 : s.bg);
     }
-    g.beginPath(); g.ellipse(x, y, r * 0.8, r, 0, 0, TAU); g.fill();
-    g.beginPath(); g.arc(x, y - r * 1.2, r * 0.55, 0, TAU); g.fill();
-    // a faint light rim, so it shows on dark pages too
-    g.strokeStyle = 'rgba(200,200,215,0.35)'; g.lineWidth = 0.8;
-    g.beginPath(); g.ellipse(x, y, r * 0.8 + 0.6, r + 0.6, 0, 0, TAU); g.stroke();
-    g.fillStyle = '#e33'; g.fillRect(x - r * 0.3, y - r * 1.35, 1.2, 1.2); g.fillRect(x + r * 0.15, y - r * 1.35, 1.2, 1.2);
+    const dark = clamp((0.55 - s.bg) / 0.3, 0, 1);
+    s.dk = s.dk == null ? dark : s.dk + (dark - s.dk) * 0.1; // fade, don't flip, when it walks onto another colour
+    const k = s.dk, mix = (a, b, al) => `rgba(${a.map((v, q) => Math.round(v + (b[q] - v) * k)).join(',')},${al})`;
+    const legC = mix([36, 24, 15], [196, 178, 150], 1), bodyC = mix([43, 29, 18], [214, 196, 168], 1), headC = mix([30, 20, 12], [186, 166, 138], 1);
+    const rimC = mix([210, 210, 222], [12, 9, 6], 0.28 + k * 0.32), markC = mix([150, 110, 70], [120, 88, 56], 0.55 + k * 0.2);
+    if (s.mode === 'hang') {
+      g.strokeStyle = 'rgba(225,230,240,0.5)'; g.lineWidth = 0.6;
+      g.beginPath(); g.moveTo(s.ax, s.ay); g.lineTo(s.x, s.y); g.stroke();
+    }
+    const c = Math.cos(s.ang), sn = Math.sin(s.ang);
+    g.setTransform(c * d, sn * d, -sn * d, c * d, s.x * d, s.y * d); // +x is forward
+    const leg = (side, i, swing) => {
+      // from the hip out to a knee bent away from the body, then down to the foot.
+      // angles from straight ahead (0) to straight back (PI); front legs reach forward, back legs back
+      const phi = [0.5, 1.15, 1.95, 2.55][i] + swing, len = r * [3, 2.5, 2.4, 3][i];
+      const kn = phi + (Math.PI / 2 - phi) * 0.4, hx = r * (0.75 - i * 0.22);
+      g.moveTo(hx, side * r * 0.25);
+      g.lineTo(hx + Math.cos(kn) * len * 0.5, side * (r * 0.25 + Math.sin(kn) * len * 0.5));
+      g.lineTo(hx + Math.cos(phi) * len, side * (r * 0.25 + Math.sin(phi) * len));
+    };
+    const step = Math.sin(s.gait) * 0.22;
+    g.beginPath();
+    for (const side of [-1, 1]) for (let i = 0; i < 4; i++) {
+      const group = (i + (side > 0 ? 1 : 0)) % 2; // L1 R2 L3 R4 move together, then the others
+      leg(side, i, group ? step : -step);
+    }
+    g.lineCap = 'round'; g.lineJoin = 'round';
+    g.strokeStyle = rimC; g.lineWidth = Math.max(1, r * 0.6); g.stroke();
+    g.strokeStyle = legC; g.lineWidth = Math.max(0.6, r * 0.3); g.stroke();
+    // abdomen behind, head part in front
+    g.fillStyle = bodyC;
+    g.beginPath(); g.ellipse(-r * 1.05, 0, r * 1.15, r * 0.85, 0, 0, TAU); g.fill();
+    g.strokeStyle = rimC; g.lineWidth = 0.7; g.stroke();
+    g.fillStyle = markC; // the chevrons on the back
+    for (let k = 0; k < 3; k++) { g.beginPath(); g.ellipse(-r * (0.55 + k * 0.42), 0, r * 0.12, r * (0.42 - k * 0.1), 0, 0, TAU); g.fill(); }
+    g.fillStyle = headC;
+    g.beginPath(); g.ellipse(r * 0.45, 0, r * 0.7, r * 0.58, 0, 0, TAU); g.fill(); g.stroke();
+    g.beginPath(); g.ellipse(r * 1.12, -r * 0.18, r * 0.22, r * 0.13, 0.3, 0, TAU); g.ellipse(r * 1.12, r * 0.18, r * 0.22, r * 0.13, -0.3, 0, TAU); g.fill(); // palps
+    g.setTransform(d, 0, 0, d, 0, 0);
   }
 
   /* ---------- small fun: footprints, a golden snowflake, the W key, snowmen ---------- */
@@ -3445,7 +3909,7 @@ class SnowEngine {
 let instance = null;
 
 const Snow = {
-  version: '0.5.0',
+  version: '0.5.1',
   presets: PRESETS,
   defaults: DEFAULTS,
   start(options) {
@@ -3517,6 +3981,34 @@ const Snow = {
   get running() { return !!(instance && instance.running); },
   get engine() { return instance; }
 };
+
+/* is (x, y) inside the polygon P ([[x, y], ...])? */
+function inPoly(x, y, P) {
+  let inside = false;
+  for (let i = 0, j = P.length - 1; i < P.length; j = i++) {
+    const a = P[i], b = P[j];
+    if ((a[1] > y) !== (b[1] > y) && x < (b[0] - a[0]) * (y - a[1]) / (b[1] - a[1]) + a[0]) inside = !inside;
+  }
+  return inside;
+}
+/* the area of the polygon P */
+function polyArea(P) {
+  let a = 0;
+  for (let i = 0, j = P.length - 1; i < P.length; j = i++) a += (P[j][0] + P[i][0]) * (P[j][1] - P[i][1]);
+  return Math.abs(a / 2);
+}
+/* how far a ray from o in direction (dx, dy) runs before it meets the edge of the polygon P */
+function rayToPoly(o, dx, dy, P) {
+  let best = 0;
+  for (let i = 0; i < P.length; i++) {
+    const a = P[i], b = P[(i + 1) % P.length], ex = b[0] - a[0], ey = b[1] - a[1];
+    const den = dx * ey - dy * ex;
+    if (Math.abs(den) < 1e-9) continue;
+    const t = ((a[0] - o[0]) * ey - (a[1] - o[1]) * ex) / den, u = ((a[0] - o[0]) * dy - (a[1] - o[1]) * dx) / den;
+    if (t > 0 && u >= -1e-6 && u <= 1 + 1e-6 && (!best || t < best)) best = t;
+  }
+  return best;
+}
 
 /* Is today between 'MM-DD' dates (the range may wrap over New Year, e.g. 12-01 .. 01-06)? */
 function inSeason(from, to, now) {

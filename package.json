@@ -1,6 +1,6 @@
 {
   "name": "snow-and-icicles",
-  "version": "0.5.0",
+  "version": "0.5.1",
   "description": "Realistic snow for any web page: flakes pile up on buttons and cards, icicles grow, gusts blow it around, drops run down the glass. Zero dependencies.",
   "keywords": [
     "snow",
