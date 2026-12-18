@@ -60,6 +60,8 @@ const DEFAULTS = {
   weather: 'snow',        // 'snow' | 'rain' | 'sleet' (rain and snow mixed)
   footprints: true,       // the pointer walking over the drift at the bottom leaves footprints
   snowmen: true,          // double-click the drift at the bottom to build a snowman there
+  rollSnowman: true,      // hold a snowball and roll it through the snow to grow it, let go to set it down, stack three
+                          // into a snowman; a hat, a carrot, eyes, buttons, arms and a scarf fall to dress it
   goldenFlake: false,     // now and then a golden snowflake falls; clicking it celebrates (and fires 'snow:found'). Or seconds between them
   windKey: false,         // the W key blows a gust across the page
   withSnow: false,        // with `fall`: keep the snow falling too
@@ -537,6 +539,10 @@ class SnowEngine {
     this.windNow = this.o.wind;
     this.carry = 0;      // snow gathered into the snowball in hand
     this.balls = [];     // snowballs in flight
+    this.rolled = [];    // big snowballs set down (and stacked into snowmen)
+    this.props = [];     // a snowman's hat, carrot... falling, lying or held
+    this.held = null;    // the prop in hand
+    this.snowmen2 = [];  // snowmen stacked by hand
     this.splats = [];    // splat marks fading on the page
     this.gust = null;
     this.nextGustAt = 2 + rand(2, 6);
@@ -1260,8 +1266,9 @@ class SnowEngine {
     this._onPtr(e); this.ptr.down = true; this.ptr.px = e.clientX; this.ptr.py = e.clientY;
     if (this._findGolden(e.clientX, e.clientY)) return;
     if (this.o.fall === 'confetti' && !this.reduced) this.burst(e.clientX, e.clientY);
+    if (this.o.rollSnowman) this._grab(e.clientX, e.clientY);
   }
-  _onPtrUp(e) { if (this.ptr.down) this._release(); this.ptr.down = false; if (e.type !== 'pointerup' || e.pointerType === 'touch') this.ptr.active = false; }
+  _onPtrUp(e) { if (this.held) this._dropProp(); else if (this.ptr.down) this._release(); this.ptr.down = false; if (e.type !== 'pointerup' || e.pointerType === 'touch') this.ptr.active = false; }
 
   /* pointer: local gust on flakes + digging in piles */
   _pointer(dt, piles) {
@@ -1306,6 +1313,7 @@ class SnowEngine {
       for (let s2 = 1; s2 <= st; s2++) this._wipe(p.px + (p.x - p.px) * s2 / st, p.py + (p.y - p.py) * s2 / st, this.o.glass === 'frost' ? 11 : 28); // narrow in frost: you can write in it
     }
     // digging: sweep along the pointer's path since last frame
+    if (this.held) { this.held.x = p.x; this.held.y = p.y; p.px = p.x; p.py = p.y; return; }
     if (!piles.length || (!p.down && !(this.o.hoverDig && speed > 0.8))) { p.px = p.x; p.py = p.y; return; }
     const steps = Math.max(1, Math.ceil(Math.hypot(p.x - p.px, p.y - p.py) / 6));
     for (let s = 1; s <= steps; s++) {
@@ -1329,8 +1337,15 @@ class SnowEngine {
     this.carry = 0;
     if (amt < 1.5) return;
     const p = this.ptr;
+    // a big ball, or one let go gently, is set down instead of thrown
+    if (this.o.rollSnowman && amt >= 14 && (amt > 60 || Math.hypot(p.vx, p.vy) < 3)) {
+      const r = this._heldR(amt);
+      if (this.rolled.length >= 12) { const i = this.rolled.findIndex(b => !b.man); if (i >= 0) this.rolled.splice(i, 1); }
+      this.rolled.push({ x: p.x, y: p.y - r + 4, r, amt, vy: 0, on: null });
+      return;
+    }
     this.balls.push({
-      x: p.x, y: p.y, r: this._ballR(amt), amt,
+      x: p.x, y: p.y, r: this._ballR(Math.min(60, amt)), amt: Math.min(60, amt),
       vx: clamp(p.vx * 1.15, -40, 40), vy: clamp(p.vy * 1.15, -40, 40), rot: 0, age: 0
     });
   }
@@ -1501,7 +1516,11 @@ class SnowEngine {
     }
     g.globalAlpha = 1;
     for (const b of this.balls) this._drawBall(g, b.x, b.y, b.r, b.rot);
-    if (this.carry >= 1.5 && this.ptr.down) this._drawBall(g, this.ptr.x + 4, this.ptr.y - 4, this._ballR(this.carry), 0);
+    if (this.carry >= 1.5 && this.ptr.down) {
+      const r = this._heldR(this.carry);
+      if (r > 14) this._drawBall(g, this.ptr.x, this.ptr.y - r + 4, r, this.ptr.x * 0.05);
+      else this._drawBall(g, this.ptr.x + 4, this.ptr.y - 4, r, 0);
+    }
   }
 
   _breakIcicle(pile, i, pushX) {
@@ -1529,7 +1548,9 @@ class SnowEngine {
   }
 
   _dig(p, x, y, power) {
-    const r = p.rect, R = this.o.digRadius;
+    // a big ball in hand rolls: it picks up the snow under its whole width
+    const r = p.rect, big = this.ptr.down && this.o.rollSnowman && this.carry > 20;
+    const R = big ? Math.max(this.o.digRadius, this._heldR(this.carry) * 0.8) : this.o.digRadius;
     if (x < r.left - R || x > r.right + R) return;
     const cols = p.cols, n = cols.length;
     const c0 = Math.max(0, Math.floor((x - R - r.left) / p.colW));
@@ -1544,7 +1565,7 @@ class SnowEngine {
       cols[i] -= take;
       p.urgent = true;
       if (this.o.sound) Sound.crunch(take * power);
-      if (this.ptr.down && this.o.snowballs && this.carry < 60) { this.carry += take; continue; }
+      if (this.ptr.down && this.o.snowballs && this.carry < (this.o.rollSnowman ? 900 : 60)) { this.carry += this.carry > 60 ? take * 0.5 : take; continue; }
       // removed snow spills out as falling clumps, thrown along the pointer motion
       p.digAcc = (p.digAcc || 0) + take;
       if (p.digAcc > 2.2) {
@@ -2471,6 +2492,7 @@ class SnowEngine {
 
     if (this.o.interactive && !this.reduced) this._pointer(dt, piles);
     if (this.balls.length || this.splats.length) this._updateBalls(dt, piles);
+    if (this.o.rollSnowman && (this.rolled.length || this.props.length)) this._rollStep(dt, piles);
     this._updateFrost(dt);
     this._mistStep(dt);
     if (this.o.windowHits > 0 && Math.random() < this.o.windowHits / 3600 * dt)
@@ -3236,6 +3258,188 @@ class SnowEngine {
     return true;
   }
 
+  /* ---------- rolling snowmen: big balls set down, stacked by hand, dressed with props that fall ---------- */
+  _heldR(a) { return a <= 60 ? this._ballR(a) : Math.min(48, 13 + Math.sqrt(a - 60) * 1.2); }
+
+  // the highest snow surface under x, at or below y (a pile's top or the drift), or null
+  _surfaceAt(piles, x, y) {
+    let best = null;
+    for (const pl of piles) {
+      if (!pl.visible || !pl.cols) continue;
+      const r = pl.rect;
+      if (x < r.left || x > r.right) continue;
+      const ci = clamp(Math.floor((x - r.left) / pl.colW), 0, pl.cols.length - 1);
+      const sy = r.top + pl.base[ci] - pl.cols[ci];
+      if (sy < y - 6) continue;
+      if (!best || sy < best.y) best = { y: sy, pl, ci };
+    }
+    return best;
+  }
+
+  _grab(x, y) {
+    // a prop first (they are small and lie on top), then the top ball of a stack
+    for (let k = this.props.length - 1; k >= 0; k--) {
+      const q = this.props[k];
+      if (Math.hypot(x - q.x, y - q.y) < 22) { this.held = q; q.on = null; q.vy = 0; return; }
+    }
+    for (let k = this.rolled.length - 1; k >= 0; k--) {
+      const b = this.rolled[k];
+      if (Math.hypot(x - b.x, y - b.y) > b.r || this.rolled.some(o => o.on && o.on.ball === b)) continue;
+      if (b.man) this._unbuild(b.man);
+      this.rolled.splice(k, 1);
+      this.carry = b.amt;
+      return;
+    }
+  }
+
+  _unbuild(m) {
+    for (const b of m.balls) b.man = null;
+    // its things drop off
+    const head = m.balls[2];
+    for (const kind of Object.keys(m.props)) this.props.push({ kind, x: head.x + rand(-20, 20), y: head.y, vy: -1, on: null, age: 0, ph: rand(0, TAU) });
+    this.snowmen2 = this.snowmen2.filter(o => o !== m);
+  }
+
+  _dropProp() {
+    const q = this.held;
+    this.held = null;
+    for (const m of this.snowmen2) {
+      const b1 = m.balls[1], b2 = m.balls[2];
+      const nearHead = Math.hypot(q.x - b2.x, q.y - b2.y) < b2.r * 1.6 + 16, nearBody = Math.hypot(q.x - b1.x, q.y - b1.y) < b1.r * 1.5 + 16;
+      const fits = (q.kind === 'buttons' || q.kind === 'arms') ? nearBody || nearHead : nearHead || (q.kind === 'scarf' && nearBody);
+      if (fits && !m.props[q.kind]) {
+        m.props[q.kind] = true;
+        this.props = this.props.filter(o => o !== q);
+        if (this.o.sound) Sound.crunch(0.6);
+        if (Object.keys(m.props).length === 6) document.dispatchEvent(new CustomEvent('snow:snowman', { detail: { x: b2.x, y: b2.y, dressed: true } }));
+        return;
+      }
+    }
+    q.vy = 0; q.on = null; q.age = 0;   // not on a snowman: it falls again
+  }
+
+  _rollStep(dt, piles) {
+    const R = this.rolled;
+    const topOf = (o) => R.some(t => t.on && t.on.ball === o);
+    for (const b of R) {
+      if (b.on && b.on.ball) {                      // sitting on another ball: follows it
+        const o = b.on.ball;
+        if (!R.includes(o)) { b.on = null; continue; }
+        b.x = o.x + b.on.dx; b.y = o.y - o.r * 0.78 - b.r * 0.78;
+        continue;
+      }
+      if (b.on) {                                   // lying in the snow on a pile: moves with it
+        const pl = b.on.pl;
+        if (!pl.visible || !pl.cols) { b.on = null; continue; }
+        const ci = clamp(Math.floor(b.on.dx / pl.colW), 0, pl.cols.length - 1);
+        b.x = pl.rect.left + b.on.dx; b.y = pl.rect.top + pl.base[ci] - pl.cols[ci] - b.r * 0.85;
+        continue;
+      }
+      // falling: onto a ball below it, or into the snow
+      const py = b.y;
+      b.vy = Math.min(14, b.vy + 0.45 * dt); b.y += b.vy * dt;
+      let under = null;
+      for (const o of R) {
+        if (o === b || !o.on || topOf(o)) continue;
+        const rest = o.y - o.r * 0.78 - b.r * 0.78;
+        if (Math.abs(b.x - o.x) < o.r * 0.8 && py <= rest + o.r * 0.7 && b.y >= rest) { under = o; break; }
+      }
+      if (under) {
+        if (b.r > under.r * 1.08) { b.x = under.x + (b.x < under.x ? -1 : 1) * (under.r + b.r) * 0.9; continue; } // too big: rolls off
+        b.on = { ball: under, dx: (b.x - under.x) * 0.3 }; b.vy = 0;
+        if (this.o.sound) Sound.crunch(0.8);
+        this._checkSnowman(b);
+        continue;
+      }
+      const s = this._surfaceAt(piles, b.x, py + b.r * 0.85);
+      if (s && b.y + b.r * 0.85 >= s.y) { b.on = { pl: s.pl, dx: b.x - s.pl.rect.left }; b.vy = 0; if (this.o.sound) Sound.crunch(0.5); }
+      else if (b.y > this.h + 80) b.dead = true;
+    }
+    if (R.some(b => b.dead)) this.rolled = R.filter(b => !b.dead);
+    // props fall while a snowman still misses something; they sway down, lie in the snow, and melt away
+    const M = this.snowmen2;
+    if (M.some(m => Object.keys(m.props).length < 6) && this.props.filter(q => !q.on).length < 2) {
+      this._propT = (this._propT || 0) - dt / 60;
+      if (this._propT <= 0) {
+        this._propT = rand(3, 7);
+        const kinds = ['hat', 'carrot', 'eyes', 'buttons', 'arms', 'scarf'];
+        const want = kinds.filter(k => M.some(m => !m.props[k]) && !this.props.some(q => q.kind === k));
+        if (want.length) this.props.push({ kind: want[(Math.random() * want.length) | 0], x: rand(0.1, 0.9) * this.w, y: -20, vy: 0.6, on: null, age: 0, ph: rand(0, TAU) });
+      }
+    }
+    for (const q of this.props) {
+      if (q === this.held) continue;
+      q.age += dt / 60;
+      if (q.on) {
+        const pl = q.on.pl;
+        if (!pl.visible || !pl.cols) { q.on = null; continue; }
+        const ci = clamp(Math.floor(q.on.dx / pl.colW), 0, pl.cols.length - 1);
+        q.x = pl.rect.left + q.on.dx; q.y = pl.rect.top + pl.base[ci] - pl.cols[ci] - 4;
+        if (q.age > 45) q.dead = true;
+        continue;
+      }
+      const py = q.y;
+      q.ph = (q.ph || 0) + 0.04 * dt;
+      q.vy = Math.min(2.2, q.vy + 0.05 * dt); q.y += q.vy * dt; q.x += (Math.sin(q.ph) * 0.6 + this.windNow * 0.15) * dt;
+      const s = this._surfaceAt(piles, q.x, py);
+      if (s && q.y >= s.y - 4) { q.on = { pl: s.pl, dx: q.x - s.pl.rect.left }; q.age = 0; }
+      else if (q.y > this.h + 40) q.dead = true;
+    }
+    if (this.props.some(q => q.dead)) this.props = this.props.filter(q => !q.dead);
+  }
+
+  // three balls stacked, each no bigger than the one below: a snowman
+  _checkSnowman(top) {
+    const mid = top.on && top.on.ball, bot = mid && mid.on && mid.on.ball;
+    if (!bot || bot.on.ball || top.man || mid.man || bot.man) return;
+    if (!(top.r < mid.r * 1.08 && mid.r < bot.r * 1.08)) return;
+    const m = { balls: [bot, mid, top], props: {}, born: this.t };
+    bot.man = mid.man = top.man = m;
+    this.snowmen2.push(m);
+    this._propT = 1;
+    document.dispatchEvent(new CustomEvent('snow:snowman', { detail: { x: top.x, y: top.y, built: true } }));
+  }
+
+  // a prop at (x, y), size s (1 = for a head of radius 12)
+  _drawProp(g, kind, x, y, s) {
+    g.save(); g.translate(x, y); g.scale(s, s);
+    if (kind === 'hat') {
+      g.fillStyle = '#23262e';
+      g.fillRect(-11, -2, 22, 3.5); g.fillRect(-7, -15, 14, 14);
+      g.fillStyle = '#b3262e'; g.fillRect(-7, -5, 14, 3);
+    } else if (kind === 'carrot') {
+      g.fillStyle = '#ff8c2a'; g.beginPath(); g.moveTo(-2, -2.5); g.lineTo(13, 0); g.lineTo(-2, 2.5); g.fill();
+    } else if (kind === 'eyes') {
+      g.fillStyle = '#1d1d22'; g.beginPath(); g.arc(-4, 0, 1.9, 0, TAU); g.arc(4, 0, 1.9, 0, TAU); g.fill();
+    } else if (kind === 'buttons') {
+      g.fillStyle = '#1d1d22'; g.beginPath(); for (let i = -1; i <= 1; i++) { g.moveTo(1.8, i * 6); g.arc(0, i * 6, 1.8, 0, TAU); } g.fill();
+    } else if (kind === 'arms') {
+      g.strokeStyle = '#6b4a2b'; g.lineWidth = 1.8; g.lineCap = 'round'; g.beginPath();
+      g.moveTo(-6, 0); g.lineTo(-20, -9); g.moveTo(-15, -6.5); g.lineTo(-17, -12);
+      g.moveTo(6, 0); g.lineTo(20, -7); g.moveTo(15, -4.5); g.lineTo(18, -10); g.stroke();
+    } else if (kind === 'scarf') {
+      g.fillStyle = '#d23b3b'; g.fillRect(-12, -2.5, 24, 5); g.fillRect(4, 0, 5, 12);
+      g.fillStyle = '#f2f2f2'; g.fillRect(4, 9, 5, 2);
+    }
+    g.restore();
+  }
+
+  _drawRolled(g) {
+    // arms go behind the body
+    for (const m of this.snowmen2) if (m.props.arms) { const b1 = m.balls[1]; this._drawProp(g, 'arms', b1.x, b1.y - b1.r * 0.2, b1.r / 9); }
+    const order = this.rolled.slice().sort((a, b) => b.y - a.y);
+    for (const b of order) this._drawBall(g, b.x, b.y, b.r, 0);
+    for (const m of this.snowmen2) {
+      const b1 = m.balls[1], b2 = m.balls[2], k = b2.r / 12, P = m.props;
+      if (P.buttons) this._drawProp(g, 'buttons', b1.x, b1.y, b1.r / 16);
+      if (P.scarf) this._drawProp(g, 'scarf', b2.x, b2.y + b2.r * 0.85, k);
+      if (P.eyes) this._drawProp(g, 'eyes', b2.x, b2.y - b2.r * 0.2, k);
+      if (P.carrot) this._drawProp(g, 'carrot', b2.x, b2.y + b2.r * 0.08, k);
+      if (P.hat) this._drawProp(g, 'hat', b2.x, b2.y - b2.r * 0.8, k);
+    }
+    for (const q of this.props) this._drawProp(g, q.kind, q.x, q.y, 1.4);
+  }
+
   _drawSnowmen(g) {
     const M = this.snowmen;
     if (!M || !M.length || !this.ground) return;
@@ -3890,6 +4094,7 @@ class SnowEngine {
     for (const p of this._pileList()) this._drawPile(pg && !p.pinned && !p.ground ? pg : g, p);
     this._drawSnowballs(g);
     this._drawSnowmen(g);
+    if (this.rolled.length || this.props.length) this._drawRolled(g);
     this._drawThings(g);
 
     if (this.o.weather !== 'snow' || this.rings.length) this._drawRain(g);

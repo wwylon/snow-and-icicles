@@ -132,6 +132,8 @@ export interface SnowOptions {
   footprints?: boolean;
   /** Double-click the drift at the bottom to build a snowman. Default true. */
   snowmen?: boolean;
+  /** Roll big snowballs through the snow, stack three into a snowman, dress it with props that fall. Default true. */
+  rollSnowman?: boolean;
   /** A rare golden snowflake; clicking it celebrates and fires a 'snow:found' event. true or average seconds between them. Default false. */
   goldenFlake?: boolean | number;
   /** The W key blows a gust across the page. Default false. */

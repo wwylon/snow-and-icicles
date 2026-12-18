@@ -71,6 +71,7 @@ Snow.lightning(0.2);      // a flash now; thunder follows (0 = overhead … 1 = 
 | `season` | `null` | `'auto'`: confetti at New Year, snow in winter, hearts, petals, leaves, spiders at Halloween; nothing in summer |
 | `mobile` | `true` | `false`: no snow on phones and tablets |
 | `footprints`, `snowmen` | `true` | Footprints in the drift; double-click the drift to build a snowman |
+| `rollSnowman` | `true` | Hold a snowball and roll it through the snow: it grows. Let go gently (or of a big one) to set it down; drop a smaller one on top, three high makes a snowman. Then a hat, a carrot, eyes, buttons, stick arms and a scarf fall from the sky: drag them onto it. Fires `snow:snowman` on the document |
 | `goldenFlake` | `false` | A rare golden snowflake; clicking it fires `snow:found` |
 | `windKey` | `false` | The W key blows a gust |
 | `weather` | `'snow'` | `'rain'` or `'sleet'` (rain and snow mixed) |
@@ -136,7 +137,7 @@ Snow.lightning(0.2);      // a flash now; thunder follows (0 = overhead … 1 = 
 | File | For |
 |---|---|
 | `dist/snow.min.js` | Script tag (UMD, minified) |
-| `dist/snow.lite.min.js` | The same without rain and sound, about 37 KB gzipped (`snow-and-icicles/lite`) |
+| `dist/snow.lite.min.js` | The same without rain and sound, about 39 KB gzipped (`snow-and-icicles/lite`) |
 | `dist/react.mjs`, `vue.mjs`, `svelte.mjs` | Framework helpers |
 | `dist/snow.mjs` / `dist/snow.min.mjs` | ES module |
 | `dist/snow.umd.js` | CommonJS / AMD / script tag, readable |

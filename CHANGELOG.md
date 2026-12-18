@@ -6,6 +6,7 @@
 
 - Snowball fights between screens: `onBallExit` reports a thrown snowball leaving at the left or right edge (height and speed as fractions of the screen), `Snow.receiveBall(ball)` throws one in at an edge, `onBallHit` reports what a snowball hit. Nothing networked in the library; the fight page at snow-and-icicles.com/fight/ connects screens through a small relay (`server/`, not part of the package)
 - Spider webs: before the sticky spiral the spider swings back and forth across the lower radii a few times, so the part below the hub gets extra part-loops, as in real orb webs
+- Build your own snowman: hold a snowball and roll it through the snow and it grows; let go to set it down, stack three (smaller on top) and it becomes a snowman. Then a hat, a carrot, eyes, buttons, stick arms and a scarf fall from the sky one by one: drag them onto it. Balls and props lying on an element move with it. `rollSnowman: false` turns it off
 - A 10 s demo video (`docs/assets/demo.webm`) next to the GIF
 
 ## [0.5.1] - 2026-12-18

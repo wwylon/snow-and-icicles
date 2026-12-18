@@ -4,7 +4,7 @@
 
 <p align="center"><b>Snow that piles up on your web page.</b><br>
 Flakes settle on your buttons and cards, icicles grow under them, and visitors can dig, throw snowballs and break the icicles.<br>
-One script tag · about 41 KB gzipped · no dependencies · free (MIT)</p>
+One script tag · about 43 KB gzipped · no dependencies · free (MIT)</p>
 
 <p align="center"><a href="https://snow-and-icicles.com"><img src="docs/assets/demo.gif" width="720" alt="Snow piling up on a web page's heading and buttons, icicles under them"></a></p>
 
