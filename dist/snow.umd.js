@@ -238,7 +238,7 @@ const BUCKET = 96; // px width of the landing-check strips
 // where the recorded sounds live: next to this script (…/sounds/), else the npm copy on jsDelivr
 const SCRIPT_SRC = typeof document !== 'undefined' && document.currentScript && document.currentScript.src;
 const SOUND_BASE = SCRIPT_SRC ? SCRIPT_SRC.replace(/[^/]*$/, '') + 'sounds/'
-  : 'https://cdn.jsdelivr.net/npm/snow-and-icicles@0.6.0/dist/sounds/'; // the build pins the version
+  : 'https://cdn.jsdelivr.net/npm/snow-and-icicles@0.6.1/dist/sounds/'; // the build pins the version
 
 const Sound = {
   base: null, samples: {}, iceGain: null,
@@ -4232,7 +4232,7 @@ class SnowEngine {
 let instance = null;
 
 const Snow = {
-  version: '0.6.0',
+  version: '0.6.1',
   presets: PRESETS,
   defaults: DEFAULTS,
   start(options) {

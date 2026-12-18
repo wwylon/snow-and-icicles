@@ -2,6 +2,10 @@
 
 ## [Unreleased]
 
+## [0.6.1] - 2026-12-18
+
+- Nicer snowman: shaded, slightly lumpy snowballs with packing marks and sparkles; a top hat with holly, a curved carrot, coal eyes and buttons, forked snowy twig arms and a striped scarf with fringe. Props tumble as they fall and sit a little crooked when put on
+
 ## [0.6.0] - 2026-12-18
 
 - Snowball fights between screens: `onBallExit` reports a thrown snowball leaving at the left or right edge (height and speed as fractions of the screen), `Snow.receiveBall(ball)` throws one in at an edge, `onBallHit` reports what a snowball hit. Nothing networked in the library; the fight page at snow-and-icicles.com/fight/ connects screens through a small relay (`server/`, not part of the package)
