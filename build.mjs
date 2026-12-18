@@ -1,6 +1,6 @@
 // Build: an ES module, a UMD/IIFE bundle, minified versions of both, and type definitions.
 // The library has no dependencies; esbuild is only a build-time tool for minifying.
-import { readFileSync, writeFileSync, mkdirSync, copyFileSync, existsSync } from 'node:fs';
+import { readFileSync, writeFileSync, mkdirSync, copyFileSync, existsSync, cpSync, rmSync } from 'node:fs';
 
 const at = (p) => new URL(p, import.meta.url);
 const src = readFileSync(at('./src/snow.js'), 'utf8');
@@ -76,11 +76,22 @@ if (esbuild) {
   copyFileSync(at('./dist/snow.min.js'), at('./site/snow.min.js'));
   const page = readFileSync(at('./demo/index.html'), 'utf8')
     .replace('src="../dist/snow.umd.js"', 'src="snow.min.js"')
-    .replace('href="../examples/stress.html"', 'href="https://github.com/wwylon/snow-and-icicles/blob/main/examples/stress.html"');
+    .replace('href="../examples/stress.html"', 'href="stress.html"')
+    // snippets load the library from the public GitHub repo via jsDelivr, pinned to this major.minor
+    .replace(/(cdn\.jsdelivr\.net\/gh\/wwylon\/snow-and-icicles@)\d+\.\d+/g, `$1${pkg.version.split('.').slice(0, 2).join('.')}`);
   writeFileSync(at('./site/index.html'), page);
-  writeFileSync(at('./site/CNAME'), 'snow-and-icicles.com\n');
+  writeFileSync(at('./site/stress.html'), readFileSync(at('./examples/stress.html'), 'utf8').replace('src="../dist/snow.umd.js"', 'src="snow.min.js"'));
+  if (existsSync(at('./demo/img/'))) cpSync(at('./demo/img/'), at('./site/img/'), { recursive: true });
+  if (existsSync(at('./snow-and-icicles-extension.zip'))) copyFileSync(at('./snow-and-icicles-extension.zip'), at('./site/snow-and-icicles-extension.zip'));
+  rmSync(at('./site/CNAME'), { force: true });
   writeFileSync(at('./site/robots.txt'), 'User-agent: *\nAllow: /\nSitemap: https://snow-and-icicles.com/sitemap.xml\n');
   writeFileSync(at('./site/sitemap.xml'), '<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9"><url><loc>https://snow-and-icicles.com/</loc></url></urlset>\n');
+  }
+  // the README and docs snippets: same jsDelivr pin, rewritten in place only when the version moved
+  for (const f of ['./README.md', './docs/OPTIONS.md', './docs/PLATFORMS.md']) {
+    if (!has(f)) continue;
+    const was = readFileSync(at(f), 'utf8'), now = was.replace(/(cdn\.jsdelivr\.net\/gh\/wwylon\/snow-and-icicles@)\d+\.\d+/g, `$1${pkg.version.split('.').slice(0, 2).join('.')}`);
+    if (now !== was) writeFileSync(at(f), now);
   }
   console.log('built dist/snow.mjs, snow.umd.js, snow.min.js, snow.min.mjs, snow.d.ts');
 } else {
