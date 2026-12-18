@@ -3317,7 +3317,8 @@ class SnowEngine {
       const nearHead = Math.hypot(q.x - b2.x, q.y - b2.y) < b2.r * 1.6 + 16, nearBody = Math.hypot(q.x - b1.x, q.y - b1.y) < b1.r * 1.5 + 16;
       const fits = (q.kind === 'buttons' || q.kind === 'arms') ? nearBody || nearHead : nearHead || (q.kind === 'scarf' && nearBody);
       if (fits && !m.props[q.kind]) {
-        m.props[q.kind] = true;
+        const jig = { hat: 0.35, carrot: 0.3, arms: 0.2, scarf: 0.25, eyes: 0.15, buttons: 0.2 }[q.kind];
+        m.props[q.kind] = { dx: rand(-0.12, 0.12), dy: rand(-0.06, 0.06), rot: rand(-jig, jig) };   // put on by hand: never quite straight
         this.props = this.props.filter(o => o !== q);
         if (this.o.sound) Sound.crunch(0.6);
         if (Object.keys(m.props).length === 6) document.dispatchEvent(new CustomEvent('snow:snowman', { detail: { x: b2.x, y: b2.y, dressed: true } }));
@@ -3389,9 +3390,9 @@ class SnowEngine {
       }
       const py = q.y;
       q.ph = (q.ph || 0) + 0.04 * dt;
-      q.vy = Math.min(2.2, q.vy + 0.05 * dt); q.y += q.vy * dt; q.x += (Math.sin(q.ph) * 0.6 + this.windNow * 0.15) * dt;
+      q.vy = Math.min(2.2, q.vy + 0.05 * dt); q.y += q.vy * dt; q.rot = Math.sin(q.ph * 0.7) * 0.6; q.x += (Math.sin(q.ph) * 0.6 + this.windNow * 0.15) * dt;
       const s = this._surfaceAt(piles, q.x, py);
-      if (s && q.y >= s.y - 4) { q.on = { pl: s.pl, dx: q.x - s.pl.rect.left }; q.age = 0; }
+      if (s && q.y >= s.y - 4) { q.on = { pl: s.pl, dx: q.x - s.pl.rect.left }; q.age = 0; q.rot = 0; }
       else if (q.y > this.h + 40) q.dead = true;
     }
     if (this.props.some(q => q.dead)) this.props = this.props.filter(q => !q.dead);
@@ -3409,44 +3410,116 @@ class SnowEngine {
     document.dispatchEvent(new CustomEvent('snow:snowman', { detail: { x: top.x, y: top.y, built: true } }));
   }
 
-  // a prop at (x, y), size s (1 = for a head of radius 12)
-  _drawProp(g, kind, x, y, s) {
-    g.save(); g.translate(x, y); g.scale(s, s);
+  // a prop at (x, y), size s (1 = for a head of radius 12), turned by rot
+  _drawProp(g, kind, x, y, s, rot) {
+    g.save(); g.translate(x, y); g.scale(s, s); if (rot) g.rotate(rot);
+    const coal = (cx, cy, r) => {
+      const gr = g.createRadialGradient(cx - r * 0.35, cy - r * 0.35, r * 0.1, cx, cy, r);
+      gr.addColorStop(0, '#5a5a63'); gr.addColorStop(1, '#141417');
+      g.fillStyle = gr; g.beginPath(); g.arc(cx, cy, r, 0, TAU); g.fill();
+    };
     if (kind === 'hat') {
-      g.fillStyle = '#23262e';
-      g.fillRect(-11, -2, 22, 3.5); g.fillRect(-7, -15, 14, 14);
-      g.fillStyle = '#b3262e'; g.fillRect(-7, -5, 14, 3);
+      // top hat: a curved brim, a slightly tapered crown with a sheen, a red band
+      g.fillStyle = '#1b1d24';
+      g.beginPath(); g.ellipse(0, 0, 12.5, 2.6, 0, 0, TAU); g.fill();
+      const gr = g.createLinearGradient(-7, 0, 7, 0);
+      gr.addColorStop(0, '#2c303b'); gr.addColorStop(0.35, '#4a5060'); gr.addColorStop(1, '#16181e');
+      g.fillStyle = gr;
+      g.beginPath(); g.moveTo(-7, -0.5); g.lineTo(-6.3, -15); g.quadraticCurveTo(0, -16.5, 6.3, -15); g.lineTo(7, -0.5); g.closePath(); g.fill();
+      g.fillStyle = '#2f3440'; g.beginPath(); g.ellipse(0, -15.2, 6.3, 1.4, 0, 0, TAU); g.fill();
+      g.fillStyle = '#c1272d'; g.fillRect(-7, -5, 14, 3);
+      g.fillStyle = 'rgba(255,255,255,.25)'; g.fillRect(-7, -5, 14, 0.8);
+      g.fillStyle = '#7fb85a'; g.beginPath(); g.ellipse(4.8, -5.5, 2.4, 1.2, -0.6, 0, TAU); g.fill();   // a sprig of holly
+      g.fillStyle = '#d8232a'; g.beginPath(); g.arc(3.6, -4.2, 1, 0, TAU); g.arc(5.2, -3.9, 1, 0, TAU); g.fill();
     } else if (kind === 'carrot') {
-      g.fillStyle = '#ff8c2a'; g.beginPath(); g.moveTo(-2, -2.5); g.lineTo(13, 0); g.lineTo(-2, 2.5); g.fill();
+      const gr = g.createLinearGradient(0, -3, 0, 3);
+      gr.addColorStop(0, '#ffab4a'); gr.addColorStop(1, '#e46a12');
+      g.fillStyle = gr;
+      g.beginPath(); g.moveTo(-1.5, -3); g.quadraticCurveTo(7, -2.2, 14, 0.6); g.quadraticCurveTo(7, 2.4, -1.5, 3); g.quadraticCurveTo(-2.6, 0, -1.5, -3); g.fill();
+      g.strokeStyle = 'rgba(150,60,0,.55)'; g.lineWidth = 0.5; g.beginPath();
+      for (const [a, w] of [[2, 2.2], [5.5, 1.8], [9, 1.2]]) { g.moveTo(a, -w * 0.6); g.lineTo(a + 0.8, w * 0.2); }
+      g.stroke();
     } else if (kind === 'eyes') {
-      g.fillStyle = '#1d1d22'; g.beginPath(); g.arc(-4, 0, 1.9, 0, TAU); g.arc(4, 0, 1.9, 0, TAU); g.fill();
+      coal(-4, 0, 2); coal(4, 0, 2);
+      g.fillStyle = 'rgba(255,255,255,.7)'; g.beginPath(); g.arc(-4.6, -0.7, 0.5, 0, TAU); g.arc(3.4, -0.7, 0.5, 0, TAU); g.fill();
     } else if (kind === 'buttons') {
-      g.fillStyle = '#1d1d22'; g.beginPath(); for (let i = -1; i <= 1; i++) { g.moveTo(1.8, i * 6); g.arc(0, i * 6, 1.8, 0, TAU); } g.fill();
+      for (let i = -1; i <= 1; i++) coal(0, i * 6, 1.9);
     } else if (kind === 'arms') {
-      g.strokeStyle = '#6b4a2b'; g.lineWidth = 1.8; g.lineCap = 'round'; g.beginPath();
-      g.moveTo(-6, 0); g.lineTo(-20, -9); g.moveTo(-15, -6.5); g.lineTo(-17, -12);
-      g.moveTo(6, 0); g.lineTo(20, -7); g.moveTo(15, -4.5); g.lineTo(18, -10); g.stroke();
+      // two forked twigs, thick at the body and thin at the tips
+      g.lineCap = 'round'; g.strokeStyle = '#6b4a2b';
+      const twig = (d) => {
+        g.lineWidth = 2.2; g.beginPath(); g.moveTo(6 * d, 0); g.quadraticCurveTo(13 * d, -3, 21 * d, -9); g.stroke();
+        g.lineWidth = 1.3; g.beginPath(); g.moveTo(15 * d, -4.5); g.lineTo(18 * d, -11); g.moveTo(19.5 * d, -7.8); g.lineTo(24 * d, -8.5); g.stroke();
+        g.lineWidth = 0.9; g.beginPath(); g.moveTo(21 * d, -9); g.lineTo(23 * d, -13); g.moveTo(11 * d, -2.2); g.lineTo(12 * d, 1.5); g.stroke();
+        g.strokeStyle = 'rgba(255,255,255,.8)'; g.lineWidth = 0.8;      // a little snow on top
+        g.beginPath(); g.moveTo(12 * d, -3.2); g.quadraticCurveTo(15 * d, -5.2, 18 * d, -7.3); g.stroke(); g.strokeStyle = '#6b4a2b';
+      };
+      twig(-1); twig(1);
     } else if (kind === 'scarf') {
-      g.fillStyle = '#d23b3b'; g.fillRect(-12, -2.5, 24, 5); g.fillRect(4, 0, 5, 12);
-      g.fillStyle = '#f2f2f2'; g.fillRect(4, 9, 5, 2);
+      // knitted band with stripes, a hanging end with fringe
+      const band = (x0, y0, w, h) => {
+        g.fillStyle = '#d23b3b'; g.fillRect(x0, y0, w, h);
+        g.fillStyle = '#f4f1ea';
+        if (w > h) for (let i = x0 + 3; i < x0 + w - 1; i += 6) g.fillRect(i, y0, 1.6, h);
+        else for (let i = y0 + 3; i < y0 + h - 1; i += 5) g.fillRect(x0, i, w, 1.6);
+      };
+      g.beginPath(); g.ellipse(0, 0, 13, 3.2, 0, 0, TAU); g.save(); g.clip(); band(-13, -3.2, 26, 6.4); g.restore();
+      g.save(); g.translate(5, 1); g.rotate(0.12); band(0, 0, 5.4, 12);
+      g.strokeStyle = '#d23b3b'; g.lineWidth = 0.8; g.beginPath();
+      for (let i = 0.6; i < 5.4; i += 1.2) { g.moveTo(i, 12); g.lineTo(i, 14.5); }
+      g.stroke(); g.restore();
+      g.fillStyle = 'rgba(0,0,0,.15)'; g.fillRect(-13, 1.6, 26, 1);
+    }
+    g.restore();
+  }
+
+  // a packed snowball for a snowman: shaded, a little lumpy, with sparkles; seed keeps its shape steady
+  _drawSnowBall(g, x, y, r, seed) {
+    g.save();
+    g.fillStyle = 'rgba(40,60,90,.18)';                       // soft shadow under it
+    g.beginPath(); g.ellipse(x + r * 0.08, y + r * 0.86, r * 0.9, r * 0.2, 0, 0, TAU); g.fill();
+    g.beginPath();
+    const n = 18;
+    for (let i = 0; i <= n; i++) {
+      const a = i / n * TAU, k = 1 + 0.045 * Math.sin(a * 3 + seed) + 0.03 * Math.sin(a * 7 + seed * 2.3);
+      const px = x + Math.cos(a) * r * k, py = y + Math.sin(a) * r * k * 0.96;
+      i ? g.lineTo(px, py) : g.moveTo(px, py);
+    }
+    const gr = g.createRadialGradient(x - r * 0.35, y - r * 0.4, r * 0.1, x, y, r * 1.05);
+    gr.addColorStop(0, '#ffffff'); gr.addColorStop(0.55, '#eef4fb'); gr.addColorStop(1, '#b9cadd');
+    g.fillStyle = gr; g.fill();
+    g.strokeStyle = 'rgba(120,145,175,.35)'; g.lineWidth = 1; g.stroke();
+    g.clip();
+    g.strokeStyle = 'rgba(150,175,200,.3)'; g.lineWidth = 0.8;   // packing marks from the roll
+    for (let i = 0; i < 4; i++) {
+      const a = seed * 1.7 + i * 1.9;
+      g.beginPath(); g.arc(x + Math.cos(a) * r * 0.5, y + Math.sin(a) * r * 0.45, r * 0.35, a, a + 1.2); g.stroke();
+    }
+    g.fillStyle = 'rgba(255,255,255,.95)';
+    for (let i = 0; i < 5; i++) {
+      const a = seed * 3.1 + i * 2.4, d = r * (0.3 + 0.12 * i);
+      g.fillRect(x + Math.cos(a) * d * 0.8 - r * 0.25, y + Math.sin(a) * d * 0.6 - r * 0.3, 1.2, 1.2);
     }
     g.restore();
   }
 
   _drawRolled(g) {
-    // arms go behind the body
-    for (const m of this.snowmen2) if (m.props.arms) { const b1 = m.balls[1]; this._drawProp(g, 'arms', b1.x, b1.y - b1.r * 0.2, b1.r / 9); }
+    const at = (m, kind, x, y, s) => {                          // each prop sits a little crooked, a little off
+      const o = m.props[kind];
+      this._drawProp(g, kind, x + o.dx * s * 12, y + o.dy * s * 12, s, o.rot);
+    };
+    for (const m of this.snowmen2) if (m.props.arms) { const b1 = m.balls[1]; at(m, 'arms', b1.x, b1.y - b1.r * 0.2, b1.r / 9); }
     const order = this.rolled.slice().sort((a, b) => b.y - a.y);
-    for (const b of order) this._drawBall(g, b.x, b.y, b.r, 0);
+    for (const b of order) this._drawSnowBall(g, b.x, b.y, b.r, b.seed || (b.seed = rand(1, 50)));
     for (const m of this.snowmen2) {
       const b1 = m.balls[1], b2 = m.balls[2], k = b2.r / 12, P = m.props;
-      if (P.buttons) this._drawProp(g, 'buttons', b1.x, b1.y, b1.r / 16);
-      if (P.scarf) this._drawProp(g, 'scarf', b2.x, b2.y + b2.r * 0.85, k);
-      if (P.eyes) this._drawProp(g, 'eyes', b2.x, b2.y - b2.r * 0.2, k);
-      if (P.carrot) this._drawProp(g, 'carrot', b2.x, b2.y + b2.r * 0.08, k);
-      if (P.hat) this._drawProp(g, 'hat', b2.x, b2.y - b2.r * 0.8, k);
+      if (P.buttons) at(m, 'buttons', b1.x, b1.y, b1.r / 16);
+      if (P.scarf) at(m, 'scarf', b2.x, b2.y + b2.r * 0.85, k);
+      if (P.eyes) at(m, 'eyes', b2.x, b2.y - b2.r * 0.2, k);
+      if (P.carrot) at(m, 'carrot', b2.x, b2.y + b2.r * 0.08, k);
+      if (P.hat) at(m, 'hat', b2.x, b2.y - b2.r * 0.8, k);
     }
-    for (const q of this.props) this._drawProp(g, q.kind, q.x, q.y, 1.4);
+    for (const q of this.props) this._drawProp(g, q.kind, q.x, q.y, q === this.held ? 1.7 : 1.5, q === this.held ? 0 : q.rot || 0);
   }
 
   _drawSnowmen(g) {
