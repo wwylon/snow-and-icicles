@@ -71,8 +71,8 @@ Snow.lightning(0.2);      // a flash now; thunder follows (0 = overhead … 1 = 
 | `season` | `null` | `'auto'`: confetti at New Year, snow in winter, hearts, petals, leaves, spiders at Halloween; nothing in summer |
 | `mobile` | `true` | `false`: no snow on phones and tablets |
 | `footprints`, `snowmen` | `true` | Footprints in the drift; double-click the drift to build a snowman |
-| `rollSnowman` | `true` | Hold a snowball and roll it through the snow: it grows. Let go gently (or of a big one) to set it down; drop a smaller one on top, three high makes a snowman. Then a hat, a carrot, eyes, buttons, stick arms and a scarf fall from the sky: drag them onto it. Fires `snow:snowman` on the document |
-| `snowmanMelt` | `360` | Seconds a set-down snowball takes to melt away, leaving a puddle (4–6× faster in rain, about 2× in sleet); a rolled snowman melts with it and its things fall off. `0` = never |
+| `rollSnowman` | `true` | Hold a snowball and roll it through the snow: it grows. Let go gently (or of a big one) to set it down; drop a smaller one on top, three high makes a snowman. Dropped from high up, a ball breaks into smaller ones you can roll again. Then a hat, a carrot, eyes, buttons, stick arms and a scarf fall from the sky: drag them onto it. Fires `snow:snowman` on the document |
+| `snowmanMelt` | `360` | Seconds a set-down snowball takes to melt: lumps break off, it sags into a puddle and finally slumps into the snow. Strong wind blows the hat off (4–6× faster in rain, about 2× in sleet); a rolled snowman melts with it and its things fall off. `0` = never |
 | `goldenFlake` | `false` | A rare golden snowflake; clicking it fires `snow:found` |
 | `windKey` | `false` | The W key blows a gust |
 | `weather` | `'snow'` | `'rain'` or `'sleet'` (rain and snow mixed) |

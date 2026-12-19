@@ -1,5 +1,11 @@
 # Changelog
 
+## [0.6.4] - 2026-12-19
+
+- Snowmen crumble as they melt instead of shrinking: lumps break off and fall into the snow, the balls sag, and in the end each one slumps into a heap
+- A snowball that falls from high up (dropped from the top of the page, or the top of a snowman whose base melted) breaks into a few smaller balls when it hits the snow; pick one up and roll it to start a new snowman
+- Strong wind blows the snowman's hat off
+
 ## [0.6.3] - 2026-12-19
 
 - Snowmen melt 4–6 times faster in rain and about twice as fast in sleet
