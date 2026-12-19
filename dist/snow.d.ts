@@ -134,6 +134,8 @@ export interface SnowOptions {
   snowmen?: boolean;
   /** Roll big snowballs through the snow, stack three into a snowman, dress it with props that fall. Default true. */
   rollSnowman?: boolean;
+  /** Seconds a set-down snowball (and so a rolled snowman) takes to melt away; 0 = never. Default 360. */
+  snowmanMelt?: number;
   /** A rare golden snowflake; clicking it celebrates and fires a 'snow:found' event. true or average seconds between them. Default false. */
   goldenFlake?: boolean | number;
   /** The W key blows a gust across the page. Default false. */

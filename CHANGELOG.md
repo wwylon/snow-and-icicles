@@ -1,6 +1,10 @@
 # Changelog
 
-## [Unreleased]
+## [0.6.2] - 2026-12-19
+
+## [0.6.2] - 2026-12-19
+
+- Rolled snowmen melt slowly (about 6 minutes, `snowmanMelt`), leaving a puddle; when a ball melts away the snowman's things fall off
 
 ## [0.6.1] - 2026-12-18
 

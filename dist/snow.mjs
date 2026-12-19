@@ -60,6 +60,7 @@ const DEFAULTS = {
   weather: 'snow',        // 'snow' | 'rain' | 'sleet' (rain and snow mixed)
   footprints: true,       // the pointer walking over the drift at the bottom leaves footprints
   snowmen: true,          // double-click the drift at the bottom to build a snowman there
+  snowmanMelt: 360,       // seconds a set-down ball takes to melt away (0 = never)
   rollSnowman: true,      // hold a snowball and roll it through the snow to grow it, let go to set it down, stack three
                           // into a snowman; a hat, a carrot, eyes, buttons, arms and a scarf fall to dress it
   goldenFlake: false,     // now and then a golden snowflake falls; clicking it celebrates (and fires 'snow:found'). Or seconds between them
@@ -229,7 +230,7 @@ const BUCKET = 96; // px width of the landing-check strips
 // where the recorded sounds live: next to this script (…/sounds/), else the npm copy on jsDelivr
 const SCRIPT_SRC = typeof document !== 'undefined' && document.currentScript && document.currentScript.src;
 const SOUND_BASE = SCRIPT_SRC ? SCRIPT_SRC.replace(/[^/]*$/, '') + 'sounds/'
-  : 'https://cdn.jsdelivr.net/npm/snow-and-icicles@0.6.1/dist/sounds/'; // the build pins the version
+  : 'https://cdn.jsdelivr.net/npm/snow-and-icicles@0.6.2/dist/sounds/'; // the build pins the version
 
 const Sound = {
   base: null, samples: {}, iceGain: null,
@@ -1341,7 +1342,7 @@ class SnowEngine {
     if (this.o.rollSnowman && amt >= 14 && (amt > 60 || Math.hypot(p.vx, p.vy) < 3)) {
       const r = this._heldR(amt);
       if (this.rolled.length >= 12) { const i = this.rolled.findIndex(b => !b.man); if (i >= 0) this.rolled.splice(i, 1); }
-      this.rolled.push({ x: p.x, y: p.y - r + 4, r, amt, vy: 0, on: null });
+      this.rolled.push({ x: p.x, y: p.y - r + 4, r, r0: r, amt, vy: 0, on: null });
       return;
     }
     this.balls.push({
@@ -3287,7 +3288,7 @@ class SnowEngine {
       if (Math.hypot(x - b.x, y - b.y) > b.r || this.rolled.some(o => o.on && o.on.ball === b)) continue;
       if (b.man) this._unbuild(b.man);
       this.rolled.splice(k, 1);
-      this.carry = b.amt;
+      this.carry = b.amt * Math.pow(b.r / (b.r0 || b.r), 2);   // a melted ball has less snow in it
       return;
     }
   }
@@ -3321,6 +3322,14 @@ class SnowEngine {
 
   _rollStep(dt, piles) {
     const R = this.rolled;
+    // set-down balls melt slowly; a snowman loses its things when a ball melts away
+    const melt = this.o.snowmanMelt;
+    if (melt > 0) for (const b of R) {
+      if (!b.on) continue;
+      b.r -= (b.r0 || b.r) / melt * dt / 60 * (b.on.ball ? 1.15 : 1);   // upper balls get more sun
+      b.melted = (b.melted || 0) + dt / 60;
+      if (b.r < 4) { b.dead = true; if (b.man) this._unbuild(b.man); }
+    }
     const topOf = (o) => R.some(t => t.on && t.on.ball === o);
     for (const b of R) {
       if (b.on && b.on.ball) {                      // sitting on another ball: follows it
@@ -3501,6 +3510,11 @@ class SnowEngine {
     };
     for (const m of this.snowmen2) if (m.props.arms) { const b1 = m.balls[1]; at(m, 'arms', b1.x, b1.y - b1.r * 0.2, b1.r / 9); }
     const order = this.rolled.slice().sort((a, b) => b.y - a.y);
+    for (const b of order) if (b.on && !b.on.ball && b.r0 && b.r < b.r0) {   // a puddle of meltwater
+      const w = b.r0 * (0.9 + (1 - b.r / b.r0) * 0.9);
+      g.fillStyle = "rgba(150,190,230," + (0.15 + (1 - b.r / b.r0) * 0.3).toFixed(2) + ")";
+      g.beginPath(); g.ellipse(b.x, b.y + b.r * 0.85, w, 2 + (1 - b.r / b.r0) * 3, 0, 0, TAU); g.fill();
+    }
     for (const b of order) this._drawSnowBall(g, b.x, b.y, b.r, b.seed || (b.seed = rand(1, 50)));
     for (const m of this.snowmen2) {
       const b1 = m.balls[1], b2 = m.balls[2], k = b2.r / 12, P = m.props;
@@ -4223,7 +4237,7 @@ class SnowEngine {
 let instance = null;
 
 const Snow = {
-  version: '0.6.1',
+  version: '0.6.2',
   presets: PRESETS,
   defaults: DEFAULTS,
   start(options) {
