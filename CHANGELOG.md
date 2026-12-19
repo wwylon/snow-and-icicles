@@ -1,5 +1,11 @@
 # Changelog
 
+## [0.6.6] - 2026-12-19
+
+### Fixed
+- Snowman props are easier to grab (wider reach) and lie in the snow for 90 s instead of 45 s.
+- Lumps breaking off a melting ball no longer heap up under it and lift the snowman into the air.
+
 ## [0.6.5] - 2026-12-19
 
 - Big snowballs can be thrown too: flick and let go and they fly, slower and shorter than small ones, roll a little when they land, and break apart if they come down from high up. Let go gently and they are set down as before
@@ -27,7 +33,7 @@
 
 ## [0.6.0] - 2026-12-18
 
-- Snowball fights between screens: `onBallExit` reports a thrown snowball leaving at the left or right edge (height and speed as fractions of the screen), `Snow.receiveBall(ball)` throws one in at an edge, `onBallHit` reports what a snowball hit. Nothing networked in the library; the fight page at snow-and-icicles.com/fight/ connects screens through a small relay (`server/`, not part of the package)
+- Snowballs between screens: `onBallExit` reports a thrown snowball leaving at the left or right edge (height and speed as fractions of the screen), `Snow.receiveBall(ball)` throws one in at an edge, `onBallHit` reports what a snowball hit. Nothing networked in the library
 - Spider webs: before the sticky spiral the spider swings back and forth across the lower radii a few times, so the part below the hub gets extra part-loops, as in real orb webs
 - Build your own snowman: hold a snowball and roll it through the snow and it grows; let go to set it down, stack three (smaller on top) and it becomes a snowman. Then a hat, a carrot, eyes, buttons, stick arms and a scarf fall from the sky one by one: drag them onto it. Balls and props lying on an element move with it. `rollSnowman: false` turns it off
 - A 10 s demo video (`docs/assets/demo.webm`) next to the GIF

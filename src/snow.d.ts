@@ -93,7 +93,7 @@ export interface SnowOptions {
   hoverDig?: boolean;
   /** Pack snow dug while holding the pointer into a throwable snowball. Default true. */
   snowballs?: boolean;
-  /** A thrown snowball left the screen at a side edge (for snowball fights between screens). */
+  /** A thrown snowball left the screen at a side edge (so it can be passed to another screen). */
   onBallExit?: ((ball: SnowBallMessage) => void) | null;
   /** A snowball hit an element or the top of a pile. */
   onBallHit?: ((hit: { x: number; y: number; el: Element | null; top: boolean; ball: unknown }) => void) | null;

@@ -239,7 +239,7 @@ const BUCKET = 96; // px width of the landing-check strips
 // where the recorded sounds live: next to this script (…/sounds/), else the npm copy on jsDelivr
 const SCRIPT_SRC = typeof document !== 'undefined' && document.currentScript && document.currentScript.src;
 const SOUND_BASE = SCRIPT_SRC ? SCRIPT_SRC.replace(/[^/]*$/, '') + 'sounds/'
-  : 'https://cdn.jsdelivr.net/npm/snow-and-icicles@0.6.5/dist/sounds/'; // the build pins the version
+  : 'https://cdn.jsdelivr.net/npm/snow-and-icicles@0.6.6/dist/sounds/'; // the build pins the version
 
 const Sound = {
   base: null, samples: {}, iceGain: null,
@@ -1403,7 +1403,7 @@ class SnowEngine {
       let hit = null;
       if (b.x < -60 || b.x > this.w + 60 || b.y > this.h + 60) {
         this.balls.splice(k, 1);
-        // passed on to whoever listens (a snowball fight between screens): heights and speeds as fractions
+        // passed on to whoever listens (so it can arrive on another screen): heights and speeds as fractions
         if (this.o.onBallExit && !b.lump && b.y < this.h && (b.x < 0 ? b.vx < 0 : b.vx > 0)) {
           try { this.o.onBallExit({ edge: b.x < 0 ? 'left' : 'right', y: b.y / this.h, vx: b.vx / this.w, vy: b.vy / this.h, amt: b.amt, id: b.id, hops: b.hops || 0, from: b.from }); } catch (e) {}
         }
@@ -3294,7 +3294,7 @@ class SnowEngine {
     // a prop first (they are small and lie on top), then the top ball of a stack
     for (let k = this.props.length - 1; k >= 0; k--) {
       const q = this.props[k];
-      if (Math.hypot(x - q.x, y - q.y) < 22) { this.held = q; q.on = null; q.vy = 0; return; }
+      if (Math.hypot(x - q.x, y - q.y) < 34) { this.held = q; q.on = null; q.vy = 0; q.vx = 0; return; }   // a generous reach: they are small
     }
     for (let k = this.rolled.length - 1; k >= 0; k--) {
       const b = this.rolled[k];
@@ -3431,7 +3431,7 @@ class SnowEngine {
         if (!pl.visible || !pl.cols) { q.on = null; continue; }
         const ci = clamp(Math.floor(q.on.dx / pl.colW), 0, pl.cols.length - 1);
         q.x = pl.rect.left + q.on.dx; q.y = pl.rect.top + pl.base[ci] - pl.cols[ci] - 4;
-        if (q.age > 45) q.dead = true;
+        if (q.age > 90) q.dead = true;
         continue;
       }
       const py = q.y;
@@ -3479,7 +3479,12 @@ class SnowEngine {
       const s = this._surfaceAt(piles, c.x, py);
       if (s && c.y >= s.y - c.r * 0.5) {
         const pl = s.pl, add = c.r * 0.9;
-        for (let k = -1; k <= 1; k++) { const j = s.ci + k; if (j >= 0 && j < pl.cols.length) pl.cols[j] += add * (k ? 0.3 : 0.6); }
+        let ci = s.ci;
+        // not under a ball lying here: the heap would lift the ball off the ground, so it slides to the ball's side
+        for (const b of this.rolled) if (b.on && b.on.pl === pl && Math.abs(c.x - b.x) < b.r) {
+          ci = clamp(Math.floor((b.x + (c.x < b.x ? -1 : 1) * (b.r + 3) - pl.rect.left) / pl.colW), 0, pl.cols.length - 1);
+        }
+        for (let k = -1; k <= 1; k++) { const j = ci + k; if (j >= 0 && j < pl.cols.length) pl.cols[j] += add * (k ? 0.3 : 0.6); }
         c.dead = true;
       } else if (c.y > this.h + 20) c.dead = true;
     }
@@ -4331,7 +4336,7 @@ class SnowEngine {
 let instance = null;
 
 const Snow = {
-  version: '0.6.5',
+  version: '0.6.6',
   presets: PRESETS,
   defaults: DEFAULTS,
   start(options) {
