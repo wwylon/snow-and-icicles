@@ -239,7 +239,7 @@ const BUCKET = 96; // px width of the landing-check strips
 // where the recorded sounds live: next to this script (…/sounds/), else the npm copy on jsDelivr
 const SCRIPT_SRC = typeof document !== 'undefined' && document.currentScript && document.currentScript.src;
 const SOUND_BASE = SCRIPT_SRC ? SCRIPT_SRC.replace(/[^/]*$/, '') + 'sounds/'
-  : 'https://cdn.jsdelivr.net/npm/snow-and-icicles@0.6.2/dist/sounds/'; // the build pins the version
+  : 'https://cdn.jsdelivr.net/npm/snow-and-icicles@0.6.3/dist/sounds/'; // the build pins the version
 
 const Sound = {
   base: null, samples: {}, iceGain: null,
@@ -3333,9 +3333,10 @@ class SnowEngine {
     const R = this.rolled;
     // set-down balls melt slowly; a snowman loses its things when a ball melts away
     const melt = this.o.snowmanMelt;
+    const wx = this.o.weather, wet = wx === 'rain' ? 3 + Math.min(3, this.o.density) : wx === 'sleet' ? 1.8 : 1;   // rain washes them away
     if (melt > 0) for (const b of R) {
       if (!b.on) continue;
-      b.r -= (b.r0 || b.r) / melt * dt / 60 * (b.on.ball ? 1.15 : 1);   // upper balls get more sun
+      b.r -= (b.r0 || b.r) / melt * dt / 60 * (b.on.ball ? 1.15 : 1) * wet;   // upper balls get more sun
       b.melted = (b.melted || 0) + dt / 60;
       if (b.r < 4) { b.dead = true; if (b.man) this._unbuild(b.man); }
     }
@@ -4246,7 +4247,7 @@ class SnowEngine {
 let instance = null;
 
 const Snow = {
-  version: '0.6.2',
+  version: '0.6.3',
   presets: PRESETS,
   defaults: DEFAULTS,
   start(options) {

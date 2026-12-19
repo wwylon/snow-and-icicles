@@ -1,5 +1,9 @@
 # Changelog
 
+## [0.6.3] - 2026-12-19
+
+- Snowmen melt 4–6 times faster in rain and about twice as fast in sleet
+
 ## [0.6.2] - 2026-12-19
 
 ## [0.6.2] - 2026-12-19
