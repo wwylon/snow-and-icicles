@@ -1,5 +1,10 @@
 # Changelog
 
+## [0.6.5] - 2026-12-19
+
+- Big snowballs can be thrown too: flick and let go and they fly, slower and shorter than small ones, roll a little when they land, and break apart if they come down from high up. Let go gently and they are set down as before
+- As a snowman's head melts its carrot droops, then drops out into the snow
+
 ## [0.6.4] - 2026-12-19
 
 - Snowmen crumble as they melt instead of shrinking: lumps break off and fall into the snow, the balls sag, and in the end each one slumps into a heap

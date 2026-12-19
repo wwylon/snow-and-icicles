@@ -239,7 +239,7 @@ const BUCKET = 96; // px width of the landing-check strips
 // where the recorded sounds live: next to this script (…/sounds/), else the npm copy on jsDelivr
 const SCRIPT_SRC = typeof document !== 'undefined' && document.currentScript && document.currentScript.src;
 const SOUND_BASE = SCRIPT_SRC ? SCRIPT_SRC.replace(/[^/]*$/, '') + 'sounds/'
-  : 'https://cdn.jsdelivr.net/npm/snow-and-icicles@0.6.4/dist/sounds/'; // the build pins the version
+  : 'https://cdn.jsdelivr.net/npm/snow-and-icicles@0.6.5/dist/sounds/'; // the build pins the version
 
 const Sound = {
   base: null, samples: {}, iceGain: null,
@@ -1349,10 +1349,13 @@ class SnowEngine {
     if (amt < 1.5) return;
     const p = this.ptr;
     // a big ball, or one let go gently, is set down instead of thrown
-    if (this.o.rollSnowman && amt >= 14 && (amt > 60 || Math.hypot(p.vx, p.vy) < 3)) {
+    if (this.o.rollSnowman && amt >= 14 && (amt > 60 || Math.hypot(p.vx, p.vy) < 3)) {   // (big ones are thrown by _rollStep)
       const r = this._heldR(amt);
       if (this.rolled.length >= 20) { const i = this.rolled.findIndex(b => !b.man); if (i >= 0) this.rolled.splice(i, 1); }
-      this.rolled.push({ x: p.x, y: p.y - r + 4, r, r0: r, amt, vy: 0, on: null });
+      // a heavy ball flies too, just slower and shorter than a small one
+      const heavy = clamp(16 / r, 0.3, 0.9), fast = Math.hypot(p.vx, p.vy) >= 3;
+      this.rolled.push({ x: p.x, y: p.y - r + 4, r, r0: r, amt, on: null,
+        vx: fast ? clamp(p.vx * heavy, -18, 18) : 0, vy: fast ? clamp(p.vy * heavy, -16, 16) : 0 });
       return;
     }
     this.balls.push({
@@ -3340,6 +3343,12 @@ class SnowEngine {
       const dm = dt / 60 / melt * (b.on.ball ? 1.15 : 1) * wet;   // upper balls get more sun
       b.m = (b.m || 0) + dm;
       if (Math.random() < dm * 50) this._crumb(b, 1);           // a lump breaks off
+      // the head goes soft: the carrot droops, then drops out
+      if (b.man && b === b.man.balls[2] && b.man.props.carrot && b.m > 0.45 + b.man.props.carrot.dx) {
+        delete b.man.props.carrot;
+        this.props.push({ kind: 'carrot', x: b.x + b.r * 0.4, y: b.y + this._hgt(b) * 0.1, vy: 0.3, vx: 0.8, spin: 0.06, rot: 0.6, on: null, age: 0, ph: 0 });
+        if (this.o.sound) Sound.crunch(0.3);
+      }
       if (b.m >= 1) {                                            // it gives way and slumps into a heap
         b.dead = true; this._crumb(b, 9);
         if (b.man) this._unbuild(b.man);
@@ -3364,6 +3373,11 @@ class SnowEngine {
       if (b.on) {                                   // lying in the snow on a pile: moves with it
         const pl = b.on.pl;
         if (!pl.visible || !pl.cols) { b.on = null; continue; }
+        if (b.roll) {
+          b.on.dx += b.roll * dt; b.roll *= Math.pow(0.95, dt);
+          if (Math.abs(b.roll) < 0.15) b.roll = 0;
+          if (b.on.dx < 0 || b.on.dx > pl.rect.width) { b.vx = b.roll; b.roll = 0; b.on = null; b.vy = 0; continue; }   // rolled off the edge
+        }
         const ci = clamp(Math.floor(b.on.dx / pl.colW), 0, pl.cols.length - 1);
         b.x = pl.rect.left + b.on.dx; b.y = pl.rect.top + pl.base[ci] - pl.cols[ci] - this._hgt(b) * 0.85;
         continue;
@@ -3371,7 +3385,10 @@ class SnowEngine {
       // falling: onto a ball below it, or into the snow
       const py = b.y;
       if (b.fy === undefined) b.fy = b.y;                     // where the fall began
-      if (b.vx) { b.x += b.vx * dt; b.vx *= Math.pow(0.97, dt); }
+      if (b.vx) {
+        b.x += b.vx * dt; b.vx *= Math.pow(0.996, dt);
+        if (b.x < b.r && b.vx < 0 || b.x > this.w - b.r && b.vx > 0) { b.vx *= -0.35; if (this.o.sound) Sound.crunch(0.4); }   // off the side of the window
+      }
       b.vy = Math.min(14, b.vy + 0.45 * dt); b.y += b.vy * dt;
       let under = null;
       for (const o of R) {
@@ -3381,7 +3398,7 @@ class SnowEngine {
       }
       if (under) {
         if (b.r > under.r * 1.08) { b.x = under.x + (b.x < under.x ? -1 : 1) * (under.r + b.r) * 0.9; continue; } // too big: rolls off
-        b.on = { ball: under, dx: (b.x - under.x) * 0.3 }; b.vy = 0;
+        b.on = { ball: under, dx: (b.x - under.x) * 0.3 }; b.vy = 0; b.vx = 0;
         if (this.o.sound) Sound.crunch(0.8);
         this._checkSnowman(b);
         continue;
@@ -3389,7 +3406,8 @@ class SnowEngine {
       const s = this._surfaceAt(piles, b.x, py + b.r * 0.85);
       if (s && b.y + b.r * 0.85 >= s.y) {
         if (b.y - b.fy > 140 && b.r > 9) { this._shatter(b); continue; }   // a long drop breaks it into pieces
-        b.on = { pl: s.pl, dx: b.x - s.pl.rect.left }; b.vy = 0; b.vx = 0; b.fy = undefined; if (this.o.sound) Sound.crunch(0.5);
+        b.on = { pl: s.pl, dx: b.x - s.pl.rect.left }; b.vy = 0; b.roll = Math.abs(b.vx || 0) > 1 ? b.vx * 0.6 : 0; b.vx = 0; b.fy = undefined;   // it keeps rolling a little
+        if (this.o.sound) Sound.crunch(0.5);
       }
       else if (b.y > this.h + 80) b.dead = true;
     }
@@ -3576,9 +3594,9 @@ class SnowEngine {
   }
 
   _drawRolled(g) {
-    const at = (m, kind, x, y, s) => {                          // each prop sits a little crooked, a little off
+    const at = (m, kind, x, y, s, droop) => {                          // each prop sits a little crooked, a little off
       const o = m.props[kind];
-      this._drawProp(g, kind, x + o.dx * s * 12, y + o.dy * s * 12, s, o.rot);
+      this._drawProp(g, kind, x + o.dx * s * 12, y + o.dy * s * 12, s, o.rot + (droop || 0));
     };
     for (const m of this.snowmen2) if (m.props.arms) { const b1 = m.balls[1]; at(m, 'arms', b1.x, b1.y - b1.r * 0.2, b1.r / 9); }
     const order = this.rolled.slice().sort((a, b) => b.y - a.y);
@@ -3597,7 +3615,7 @@ class SnowEngine {
       if (P.buttons) at(m, 'buttons', b1.x, b1.y, b1.r / 16);
       if (P.scarf) at(m, 'scarf', b2.x, b2.y + this._hgt(b2) * 0.85, k);
       if (P.eyes) at(m, 'eyes', b2.x, b2.y - this._hgt(b2) * 0.2, k);
-      if (P.carrot) at(m, 'carrot', b2.x, b2.y + this._hgt(b2) * 0.08, k);
+      if (P.carrot) at(m, 'carrot', b2.x, b2.y + this._hgt(b2) * 0.08, k, (b2.m || 0) * 1.1);
       if (P.hat) at(m, 'hat', b2.x, b2.y - this._hgt(b2) * 0.8, k);
     }
     for (const q of this.props) this._drawProp(g, q.kind, q.x, q.y, q === this.held ? 1.7 : 1.5, q === this.held ? 0 : q.rot || 0);
@@ -4313,7 +4331,7 @@ class SnowEngine {
 let instance = null;
 
 const Snow = {
-  version: '0.6.4',
+  version: '0.6.5',
   presets: PRESETS,
   defaults: DEFAULTS,
   start(options) {
