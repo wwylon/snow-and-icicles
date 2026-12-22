@@ -56,7 +56,7 @@ if (has('./extension/')) writeFileSync(at('./package.public.json'), JSON.stringi
 
 const esm = src.replace(/version: '[^']*'/, `version: '${pkg.version}'`).replace('snow-and-icicles@latest/', `snow-and-icicles@${pkg.version}/`);
 // the recorded sounds go next to every copy of the script
-for (const dir of ['./dist/sounds/', './extension/sounds/', './site/sounds/', './wordpress/snow-and-icicles/assets/sounds/', './integrations/shopify/extensions/snow-and-icicles/assets/']) {
+for (const dir of ['./dist/sounds/', './extension/sounds/', './site/sounds/', './wordpress/snow-and-icicles/assets/sounds/']) {   // not Shopify: its assets accept no audio
   if (dir !== './dist/sounds/' && !has(dir.split('/').slice(0, 2).join('/') + '/')) continue;
   mkdirSync(at(dir), { recursive: true });
   for (const f of ['crunch.mp3', 'ice.mp3']) copyFileSync(at('./sounds/' + f), at(dir + f));

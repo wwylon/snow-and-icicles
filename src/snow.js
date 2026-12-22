@@ -12,6 +12,8 @@ const DEFAULTS = {
   gustFrequency: 1,      // gusts per ~10s multiplier
   pile: true,            // let flakes accumulate on elements
   pileSelector: 'button, .btn, table, img, input, textarea, select, .card, h1, h2, [data-snow-pile]',
+  autoPile: false,       // also find cards, panels and list rows by how they look (a border, a background, a dividing line);
+                         // small controls, and controls inside those cards, then stay bare
   maxPileHeight: 22,     // px
   overhang: true,         // snow curls over the side edges of elements
   icicles: true,          // small icicles slowly form under deep piles
@@ -503,6 +505,12 @@ function deepAt(x, y) {
   return el;
 }
 // the parent, stepping out of a shadow root to its host
+// how opaque a computed colour is, 0..1
+function alphaOf(c) {
+  const m = /\/\s*([\d.]+)(%?)/.exec(c) || /^rgba\([^,]+,[^,]+,[^,]+,\s*([\d.]+)()/.exec(c);
+  return m ? +m[1] / (m[2] ? 100 : 1) : c === 'transparent' ? 0 : 1;
+}
+const isControl = (el) => /^(BUTTON|INPUT|SELECT|TEXTAREA|IMG|TABLE)$/.test(el.tagName) || el.classList.contains('btn');
 function up(el) {
   return el.parentElement || (el.parentNode && el.parentNode.host) || null;
 }
@@ -696,6 +704,7 @@ class SnowEngine {
     if (!this._topWatch) { this._topWatch = true; this._watchTopLayer(); }
     if (this.o.soundUrl != null) Sound.base = this.o.soundUrl;
     Sound.enable(this.o.sound, this.o.volume);
+    this._walkCards(40); // the cards near the window, before the first snow is laid
     this._scan();
     this.last = performance.now();
     if (this.o.warmup > 0 && !this._warmed) { this._warmed = true; this._prefill(this.o.warmup); }
@@ -774,6 +783,98 @@ class SnowEngine {
       budget--;
       if (n.shadowRoot) { W.found.push(n.shadowRoot); W.stack.push(n.shadowRoot); }
     }
+  }
+
+  /* ---------- finding cards by their looks (autoPile) ---------- */
+  // Visits the page's elements a little per frame, reading styles only for boxes of a fitting size near
+  // the window. The last full answer (element -> { row, cover }) is used until the next one is ready.
+  _walkCards(ms) {
+    if (!this.o.autoPile || typeof document.createTreeWalker !== 'function') { if (this._cards) { this._cards = null; this._cw = null; this._lastScan = 0; } return; }
+    let W = this._cw;
+    if (!W) {
+      if (this._cards && this.last < (this._cardsAt || 0)) return;
+      W = this._cw = { stack: [...(this._roots || []), document.body], walker: null, found: new Map(), near: 0 };
+    }
+    const end = performance.now() + ms;
+    for (let k = 0; k < 4000 && ((k & 7) || performance.now() < end); k++) {
+      if (!W.walker) {
+        const root = W.stack.pop();
+        if (!root) { this._cardsDone(W); return; }
+        W.walker = document.createTreeWalker(root, 1 /* elements */, { acceptNode: n => n.namespaceURI !== 'http://www.w3.org/1999/xhtml' || n.hasAttribute('data-snow-own') ? 2 : 1 });
+      }
+      const n = W.walker.nextNode();
+      if (!n) { W.walker = null; continue; }
+      if (W.near >= 80) continue;
+      const c = this._cardLook(n, W.found);
+      if (c) { W.found.set(n, c); W.near++; }
+    }
+  }
+
+  _cardsDone(W) {
+    const old = this._cards || new Map();
+    // cards scrolled far away keep their snow for when they come back
+    for (const [el, c] of old) {
+      if (W.found.has(el) || !el.isConnected) continue;
+      const r = el.getBoundingClientRect();
+      if (r.width && (r.bottom < -this.h || r.top > this.h * 2)) W.found.set(el, c);
+    }
+    let changed = !this._cards || W.found.size !== old.size;
+    if (!changed) for (const el of W.found.keys()) if (!old.has(el)) { changed = true; break; }
+    this._cards = W.found; this._cw = null; this._cardsAt = this.last + 2500;
+    if (changed) this._lastScan = 0;
+  }
+
+  // does this element look like a card, a panel or a list row? null, or { row: thin snow only, cover: its controls stay bare }
+  _cardLook(el, found) {
+    if (/^(TR|TD|TH|THEAD|TBODY|TFOOT|CAPTION|HR|IFRAME|OPTION|BUTTON|INPUT|SELECT|TEXTAREA|IMG|H[1-6])$/.test(el.tagName)) return null;
+    const r = el.getBoundingClientRect();
+    if (r.width < 120 || r.height < 28 || r.width > this.w * 0.97 || r.bottom < -this.h || r.top > this.h * 2) return null;
+    const cs = getComputedStyle(el);
+    if (cs.display === 'inline' || cs.visibility === 'hidden' || parseFloat(cs.opacity) < 0.05) return null;
+    const line = (s, side) => parseFloat(s['border' + side + 'Width']) > 0 && !/none|hidden/.test(s['border' + side + 'Style']) && alphaOf(s['border' + side + 'Color']) > 0.05;
+    let row = false;
+    if (line(cs, 'Top')) row = !line(cs, 'Left') && !line(cs, 'Right');
+    else if (!(cs.boxShadow !== 'none' && alphaOf(cs.backgroundColor) > 0.5) && !this._ownBack(el, cs)) {
+      // a list whose rows draw the line below themselves: it is the top edge of the next row
+      const pr = el.previousElementSibling;
+      if (!pr) return null;
+      const q = pr.getBoundingClientRect();
+      if (Math.abs(q.bottom - r.top) > 2 || Math.abs(q.left - r.left) > 2 || Math.abs(q.width - r.width) > 4 || !line(getComputedStyle(pr), 'Bottom')) return null;
+      row = true;
+    }
+    // inside another card: no second layer along the same edge, and no snow on its links and buttons
+    for (let n = up(el), d = 0; n && d < 12; n = up(n), d++) {
+      const c = found.get(n);
+      if (!c) continue;
+      if (Math.abs(n.getBoundingClientRect().top - r.top) < 8) return null;
+      if (c.cover && (el.tagName === 'A' || el.getAttribute('role') === 'button')) return null;
+    }
+    return { row, cover: r.height < this.h * 0.8 };
+  }
+
+  // a background that stands out from what is behind it
+  _ownBack(el, cs) {
+    const known = this._cards && this._cards.has(el);
+    const a = alphaOf(cs.backgroundColor), img = cs.backgroundImage !== 'none';
+    if (!img && a < 0.03) return false;
+    if (!known && el.matches(':hover')) return false; // may only be lit up by the pointer: look again later
+    if (img) return true;
+    let back = 'rgb(255, 255, 255)';
+    for (let n = up(el); n && n.nodeType === 1; n = up(n)) {
+      const s = getComputedStyle(n);
+      if (s.backgroundImage !== 'none') return true;
+      if (alphaOf(s.backgroundColor) > 0.5) { back = s.backgroundColor; break; }
+    }
+    if (!/^rgb/.test(back) || !/^rgb/.test(cs.backgroundColor)) return back !== cs.backgroundColor;
+    const p = cs.backgroundColor.match(/[\d.]+/g), q = back.match(/[\d.]+/g);
+    return Math.max(Math.abs(p[0] - q[0]), Math.abs(p[1] - q[1]), Math.abs(p[2] - q[2])) * a >= 6;
+  }
+
+  // a button, field or picture inside a card that has snow of its own
+  _inCard(el) {
+    if (!isControl(el) || el.hasAttribute('data-snow-pile')) return false;
+    for (let n = up(el), d = 0; n && d < 14; n = up(n), d++) { const c = this._cards.get(n); if (c && (c.cover || el.getBoundingClientRect().top - n.getBoundingClientRect().top < 60)) return true; } // in a very tall card: only those along its top edge
+    return false;
   }
 
   /* ---------- staying on top of dialogs and popovers ---------- */
@@ -1603,6 +1704,8 @@ class SnowEngine {
         try { for (const el of root.querySelectorAll(this.o.pileSelector)) els.push(el); } catch (e) { /* bad selector */ }
       }
     }
+    const cards = this.o.autoPile && this._cards;
+    if (cards) els = [...els.filter(el => !this._inCard(el)), ...cards.keys()];
     const seen = new Set();
     for (const el of els) {
       if (el === this.canvas || (el.closest && el.closest('[data-snow-own]'))) continue;
@@ -1737,6 +1840,9 @@ class SnowEngine {
       // a heading: the snow sits on the letters of its first line, not on the empty block around them
       if (/^H[1-6]$/.test(el.tagName) && !el.hasAttribute('data-snow-pile') && r.bottom > 0 && r.top < this.h) r = this._textTop(el, r, p.cs);
       let ok = r && r.width >= 24 && r.height >= 12 && r.bottom > 0 && r.top < this.h + 50 && r.right > 0 && r.left < this.w;
+      const card = this.o.autoPile && this._cards && this._cards.get(el);
+      p.row = !!(card && card.row);
+      if (ok && this.o.autoPile && r.width < 72 && isControl(el) && !el.hasAttribute('data-snow-pile')) ok = false; // icon buttons, avatars
       // layout tables (a page built from one big table): not a surface anyone sees as a "thing"
       if (ok && el.tagName === 'TABLE' && !el.hasAttribute('data-snow-pile') &&
           (el.querySelector('table') || r.height > this.h * 2)) ok = false; // nested tables = page layout
@@ -1759,8 +1865,8 @@ class SnowEngine {
         if (old) for (let i = 0; i < n; i++) p.cols[i] = old[Math.floor(i / n * old.length)];
         this._tables(p, n);
       }
-      p.maxH = this.o.maxPileHeight;
-      if (/^H[1-6]$/.test(el.tagName) && p.iceIdx && p.iceIdx.length) p.iceIdx = []; // no icicles hanging through the letters
+      p.maxH = p.row ? Math.min(6, this.o.maxPileHeight) : this.o.maxPileHeight; // on list rows a thin layer: the text above stays readable
+      if ((p.row || /^H[1-6]$/.test(el.tagName)) && p.iceIdx && p.iceIdx.length) p.iceIdx = []; // no icicles hanging through the letters
       // fixed or sticky (didn't move while the page scrolled): keep its snow on the screen-pinned layer
       if (Math.abs(dsy) > 2 && p.rect) p.pinned = Math.abs(r.top - p.rect.top) < 0.5;
       // moved by itself (not by scrolling): follow it every frame until things are still again
@@ -2388,6 +2494,7 @@ class SnowEngine {
     this.t += dt / 60;
 
     this._walkRoots();
+    this._walkCards(0.7);
     if (this.o.pile && now - this._lastScan > this.o.remeasureInterval) this._scan();
     // elements also move on their own (carousels, opening panels, animations, a header shrinking):
     // look again every few frames so the snow rides along instead of floating where they were

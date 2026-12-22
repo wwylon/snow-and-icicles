@@ -88,6 +88,7 @@ Snow.lightning(0.2);      // a flash now; thunder follows (0 = overhead … 1 = 
 | `gustFrequency` | `1` | Gust frequency multiplier |
 | `pile` | `true` | Let snow accumulate on elements |
 | `pileSelector` | `button, .btn, table, img, input, textarea, select, .card, h1, h2, [data-snow-pile]` | Elements that collect snow |
+| `autoPile` | `false` | Also find cards, panels and list rows by how they look (a border, a background, a dividing line). Rows get a thin layer; icon-sized buttons, and buttons, fields and pictures inside those cards, stay bare. The browser extension uses this |
 | `maxPileHeight` | `22` | Max pile height in px |
 | `overhang` | `true` | Snow curls over the side edges of elements |
 | `icicles` | `true` | Icicles hang from the bottom edge of snowy elements (and can be broken with the pointer) |

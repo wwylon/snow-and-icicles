@@ -43,6 +43,8 @@ export interface SnowOptions {
   pile?: boolean;
   /** Elements that collect snow. */
   pileSelector?: string;
+  /** also find cards, panels and list rows by how they look (default false) */
+  autoPile?: boolean;
   /** Max pile height, px. Default 22. */
   maxPileHeight?: number;
   /** How readily flakes stick. Default 1. */

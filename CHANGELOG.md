@@ -1,5 +1,10 @@
 # Changelog
 
+## [0.6.7] - 2026-12-22
+
+### Added
+- `autoPile`: finds cards, panels and list rows by how they look and lets snow settle on them, instead of on every small button. Off by default; the browser extension turns it on.
+
 ## [0.6.6] - 2026-12-19
 
 ### Fixed
