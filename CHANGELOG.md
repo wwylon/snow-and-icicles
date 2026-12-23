@@ -1,5 +1,10 @@
 # Changelog
 
+## [0.6.8] - 2026-12-23
+
+### Added
+- Ten more languages: German, Polish, French, Spanish, Brazilian Portuguese, Czech, Swedish, Norwegian, Danish and Finnish. The ❄ button speaks the page's language; the browser extension, the WordPress settings and the Shopify settings follow the browser's or the admin's language.
+
 ## [0.6.7] - 2026-12-22
 
 ### Added

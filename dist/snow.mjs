@@ -232,7 +232,7 @@ const BUCKET = 96; // px width of the landing-check strips
 // where the recorded sounds live: next to this script (…/sounds/), else the npm copy on jsDelivr
 const SCRIPT_SRC = typeof document !== 'undefined' && document.currentScript && document.currentScript.src;
 const SOUND_BASE = SCRIPT_SRC ? SCRIPT_SRC.replace(/[^/]*$/, '') + 'sounds/'
-  : 'https://cdn.jsdelivr.net/npm/snow-and-icicles@0.6.7/dist/sounds/'; // the build pins the version
+  : 'https://cdn.jsdelivr.net/npm/snow-and-icicles@0.6.8/dist/sounds/'; // the build pins the version
 
 const Sound = {
   base: null, samples: {}, iceGain: null,
@@ -511,6 +511,17 @@ function alphaOf(c) {
   return m ? +m[1] / (m[2] ? 100 : 1) : c === 'transparent' ? 0 : 1;
 }
 const isControl = (el) => /^(BUTTON|INPUT|SELECT|TEXTAREA|IMG|TABLE)$/.test(el.tagName) || el.classList.contains('btn');
+// the ❄ button's two texts, in the page's language: [switch it on, switch it off]
+const TOGGLE = {
+  en: ['Turn the snow on', 'Turn the snow off'], de: ['Schnee einschalten', 'Schnee ausschalten'], pl: ['Włącz śnieg', 'Wyłącz śnieg'],
+  fr: ['Activer la neige', 'Désactiver la neige'], es: ['Activar la nieve', 'Desactivar la nieve'], pt: ['Ligar a neve', 'Desligar a neve'],
+  cs: ['Zapnout sníh', 'Vypnout sníh'], sv: ['Slå på snön', 'Stäng av snön'], nb: ['Slå på snøen', 'Slå av snøen'],
+  da: ['Slå sneen til', 'Slå sneen fra'], fi: ['Laita lumisade päälle', 'Sammuta lumisade']
+};
+const toggleText = (off) => {
+  const l = (document.documentElement.lang || navigator.language || 'en').slice(0, 2).toLowerCase();
+  return (TOGGLE[l === 'no' || l === 'nn' ? 'nb' : l] || TOGGLE.en)[off ? 0 : 1];
+};
 function up(el) {
   return el.parentElement || (el.parentNode && el.parentNode.host) || null;
 }
@@ -937,7 +948,7 @@ class SnowEngine {
     this._placeToggle();
     const show = () => {
       b.setAttribute('aria-pressed', String(!off));
-      b.setAttribute('aria-label', off ? 'Turn the snow on' : 'Turn the snow off');
+      b.setAttribute('aria-label', toggleText(off));
       b.title = b.getAttribute('aria-label');
       b.style.opacity = off ? '0.55' : '1';
       b.style.textDecoration = off ? 'line-through' : 'none';
@@ -4434,7 +4445,7 @@ class SnowEngine {
 let instance = null;
 
 const Snow = {
-  version: '0.6.7',
+  version: '0.6.8',
   presets: PRESETS,
   defaults: DEFAULTS,
   start(options) {

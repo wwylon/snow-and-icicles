@@ -48,7 +48,8 @@ function md(text) {
   }
   flush(); closeList(0);
   // a heading with nothing under it (like "Unreleased" between releases) is left out
-  return out.join('\n').replace(/<h(\d)[^>]*>[^<]*<\/h\1>\n(?=<h\d|$)/g, '');
+  const level = (h) => +(/^<h(\d)/.exec(h || '<h1') || [])[1]; // (one followed by its own subheadings stays)
+  return out.filter((h, i) => !(level(h) > 1 && level(out[i + 1]) <= level(h))).join('\n');
 }
 writeFileSync(at('./VERSION'), pkg.version + '\n'); // read by the house publish tool
 // the public repo's package.json (an overlay in publish.manifest.yaml): same dependencies, only the library's scripts
@@ -146,6 +147,8 @@ if (esbuild) {
   writeFileSync(at('./site/robots.txt'), 'User-agent: *\nAllow: /\nSitemap: https://snow-and-icicles.com/sitemap.xml\n');
   writeFileSync(at('./site/sitemap.xml'), '<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">' +
     urls.map(u => `<url><loc>https://snow-and-icicles.com/${u}</loc></url>`).join('') + '</urlset>\n');
+  // the other languages: website, extension, WordPress, Shopify (i18n/<lang>.json)
+  if (has('./scripts/i18n.mjs')) (await import('./scripts/i18n.mjs')).buildI18n();
   }
   // the README and docs snippets: same jsDelivr pin, rewritten in place only when the version moved
   for (const f of ['./README.md', './docs/OPTIONS.md', './docs/PLATFORMS.md']) {
